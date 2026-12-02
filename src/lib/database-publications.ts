@@ -258,7 +258,9 @@ export async function updateListingAvailability(slug:string,action:ListingAction
   });
 }
 
-// "Volver a publicar": the listing stays hidden until an admin approves this request.
+// "Volver a publicar": shown again right away (no admin review since 2026-12). The request is kept,
+// already approved, so /admin/solicitudes still lists who brought a listing back. Its texts were
+// already public, so there is nothing new to check for vulgar words.
 export async function requestListingRepublish(accountId:string,slug:string) {
   return withTransaction(async connection=>{
     const [rows]=await connection.execute<RowDataPacket[]>(
@@ -269,11 +271,18 @@ export async function requestListingRepublish(accountId:string,slug:string) {
         WHERE cap.account_id=? AND cap.property_slug=? AND cap.status<>'closed' FOR UPDATE`,[accountId,slug]);
     if (!rows.length) throw new PublicationError(403,"No tienes permiso para cambiar este anuncio.");
     const row=rows[0];
+    const publish=async (requestId:string)=>{
+      await connection.execute("UPDATE properties SET published=1,availability_confirmed_at=CURRENT_TIMESTAMP WHERE slug=?",[slug]);
+      await connection.execute("UPDATE client_account_properties SET status='active' WHERE id=?",[row.link_id]);
+      await connection.execute("UPDATE publication_requests SET status='approved',reviewed_by='auto',review_reason=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'",["Vuelto a publicar por el dueño.",requestId]);
+      await connection.execute("INSERT INTO publication_review_audit (request_id,admin_user,decision,reason) VALUES (?,?,?,?)",[requestId,"auto","approved","Vuelto a publicar por el dueño."]);
+      return {requestId,status:"approved"};
+    };
     if (row.status === "review") {
+      // Sent before reviews were dropped: publish that waiting request now.
       const [pending]=await connection.execute<RowDataPacket[]>("SELECT id FROM publication_requests WHERE account_id=? AND property_slug=? AND status='pending_review' ORDER BY created_at DESC LIMIT 1",[accountId,slug]);
-      return {requestId:(pending[0]?.id as string|undefined) ?? null,status:"pending_review"};
-    }
-    if (row.published) throw new PublicationError(409,"Tu anuncio ya está publicado.");
+      if (pending[0]?.id) return publish(pending[0].id as string);
+    } else if (row.published) throw new PublicationError(409,"Tu anuncio ya está publicado.");
     const id=`publication_${randomUUID().replaceAll("-","").slice(0,24)}`;
     const images=parseDbJson<unknown>(row.images);
     const payload:Omit<PublicationRequest,"id"|"accountId"|"status"|"createdAt">={
@@ -284,8 +293,7 @@ export async function requestListingRepublish(accountId:string,slug:string) {
         previousStatus:row.status,availabilityConfirmedAt:row.availability_confirmed_at ? new Date(row.availability_confirmed_at).toISOString() : null},
     };
     await connection.execute("INSERT INTO publication_requests (id,account_id,idempotency_key,payload,property_slug) VALUES (?,?,?,?,?)",[id,accountId,`republish_${id.slice(12)}`,JSON.stringify(payload),slug]);
-    await connection.execute("UPDATE client_account_properties SET status='review' WHERE id=?",[row.link_id]);
-    return {requestId:id,status:"pending_review"};
+    return publish(id);
   });
 }
 

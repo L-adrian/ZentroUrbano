@@ -77,7 +77,7 @@ export default function PublicationRequirementsPage() {
           </li>)}</ul>
         </section>)}
 
-        <section className="guide-review" aria-labelledby="revision-manual"><ClipboardCheck size={23} aria-hidden="true" /><div><h2 id="revision-manual">Enviar no significa publicar automáticamente</h2><p>Una persona del equipo revisa las fotos, el precio y los datos antes de publicar. Puede aprobarla, pedirte una aclaración o rechazarla con el motivo. Por ahora no verificamos identidad. Sigues el estado en Mi cuenta.</p></div></section>
+        <section className="guide-review" aria-labelledby="revision-manual"><ClipboardCheck size={23} aria-hidden="true" /><div><h2 id="revision-manual">Se publica al momento</h2><p>Al terminar los pasos tu anuncio sale enseguida, sin esperar aprobación. Solo te pedimos que los textos no tengan palabras vulgares: si hay una, el formulario te dice cuál cambiar. Zentro puede ocultar un anuncio falso o que no cumpla las reglas. Por ahora no verificamos identidad.</p></div></section>
         <OwnerServicesNote className="mt-6 rounded-[10px]" />
         <div className="guide-closing guide-screen-only"><Link href="/publicar" className="zu-button zu-button-primary">Ya tengo todo, empezar<ArrowRight size={17} aria-hidden="true" /></Link><SupportWhatsAppButton /></div>
         <div className="guide-document-footer"><span>{url.replace(/^https?:\/\//, "")}</span><span>Ayuda: {siteConfig.phoneDisplay}</span><span>{siteConfig.email}</span></div>

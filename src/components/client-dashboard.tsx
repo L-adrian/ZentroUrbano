@@ -251,8 +251,8 @@ export function ClientDashboard({
     <EmptyPanel
       title={pendingCount ? "Tu vivienda está en revisión" : "Aún no tienes anuncios publicados"}
       copy={pendingCount
-        ? "Cuando la aprobemos, tu anuncio aparecerá aquí con sus visitas."
-        : "Cuando publiques tu vivienda y la aprobemos, aparecerá aquí con sus visitas y contactos."}
+        ? "En unos minutos tu anuncio aparecerá aquí con sus visitas."
+        : "Cuando publiques tu vivienda, aparecerá aquí con sus visitas y contactos."}
       actionLabel={pendingCount ? "Ver mis solicitudes" : "Publicar mi vivienda"}
       href={pendingCount ? "/cliente/solicitudes" : "/publicar"}
     />
@@ -415,7 +415,7 @@ export function ClientDashboard({
             ) : (
               <EmptyPanel
                 title="No tienes solicitudes recientes"
-                copy="Cada vez que publicas o vuelves a publicar una vivienda, la revisamos. Aquí verás en qué va."
+                copy="Cada vez que publicas o vuelves a publicar una vivienda, queda registrada aquí."
                 actionLabel="Ver todas mis solicitudes"
                 href="/cliente/solicitudes"
               />
@@ -1013,7 +1013,7 @@ function RequestsSection({ requests, liveSlugs }: { requests: OwnerRequestSummar
         </p>
       ) : pending ? (
         <p className="mt-2 text-sm leading-6 text-neutral-600">
-          Una persona del equipo revisa las fotos, el precio y los datos antes de publicar. Verás el resultado aquí.
+          Se está publicando. Si tarda, escríbenos por WhatsApp.
         </p>
       ) : null}
       <ul className="mt-4 grid gap-3">
@@ -1118,7 +1118,6 @@ function OwnerListingCard({
   async function act(action: ListingAction) {
     if (busy) return;
     if (action === "rented" && !window.confirm("¿Ocultar este anuncio? No se borra nada. Cuando vuelva a estar libre, toca «Volver a publicar».")) return;
-    if (action === "republish" && !window.confirm("Revisaremos el anuncio antes de mostrarlo de nuevo. ¿Lo enviamos a revisión?")) return;
     setBusy(action);
     setError("");
     setNotice("");
@@ -1127,7 +1126,7 @@ function OwnerListingCard({
       setNotice(
         action === "confirm" ? `Listo. Tu anuncio se verá disponible durante ${availabilityFreshDays} días.`
         : action === "rented" ? "Listo. Tu anuncio ya no se muestra. No se borró nada."
-        : "Listo. Lo revisaremos antes de volver a mostrarlo.",
+        : "Listo. Tu anuncio ya se muestra de nuevo.",
       );
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "No se pudo guardar el cambio.");
@@ -1230,11 +1229,11 @@ function OwnerListingCard({
         </div>
 
         <div className="col-span-2 grid min-w-0 gap-3 empty:hidden sm:col-span-1 sm:col-start-2">
-          {listing.status === "rented" || listing.status === "paused" ? (
+          {listing.status === "rented" || listing.status === "paused" || listing.status === "review" ? (
             <div className="grid gap-3 rounded-[18px] bg-white p-3 ring-1 ring-black/10 sm:grid-cols-[1fr_auto] sm:items-center">
               <div>
                 <p className="text-sm font-semibold text-neutral-950">Este anuncio no se muestra en Zentro Urbano.</p>
-                <p className="mt-1 text-sm leading-6 text-neutral-600">No se borró nada. Si vuelve a estar libre, lo revisamos antes de mostrarlo de nuevo.</p>
+                <p className="mt-1 text-sm leading-6 text-neutral-600">No se borró nada. Si vuelve a estar libre, tócalo y se muestra al momento.</p>
               </div>
               <button
                 type="button"
@@ -1246,12 +1245,6 @@ function OwnerListingCard({
                 Volver a publicar
               </button>
             </div>
-          ) : null}
-
-          {listing.status === "review" ? (
-            <p className="rounded-[18px] bg-amber-50 p-3 text-sm leading-6 text-amber-950 ring-1 ring-amber-200">
-              Pediste volver a publicarlo. Una persona del equipo lo revisa antes de mostrarlo; verás el resultado aquí.
-            </p>
           ) : null}
 
           {notice ? <p role="status" className="text-sm font-semibold text-[#176b4d]">{notice}</p> : null}

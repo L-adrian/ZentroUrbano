@@ -6,8 +6,8 @@ import { formatPrice, type Property } from "@/lib/properties";
 
 // Urbanito, the Telegram assistant, reads Zentro through /api/urbanito/* with a shared key
 // (URBANITO_API_KEY here = ZENTRO_API_KEY in the bot). Besides reading, it does what the account could
-// do in Mi cuenta, always after the person confirms it in Telegram: /publicar (a home to review; nothing
-// goes live until an admin approves it), /casa ("sigue disponible", "ya se alquiló", "volver a publicar",
+// do in Mi cuenta, always after the person confirms it in Telegram: /publicar (a home; live at once with
+// a shared location, otherwise an admin places it on the map), /casa ("sigue disponible", "ya se alquiló", "volver a publicar",
 // price), /visitas (cancel a visit, visit hours), /clientes and /compartir (agents only).
 
 export const urbanitoResultLimit = 8;

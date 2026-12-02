@@ -23,7 +23,7 @@ const sections = [
   },
   {
     title: "Curaduría y revisión",
-    body: "Una persona del equipo revisa cada ficha antes de publicarla, pero esa revisión no sustituye una verificación legal, técnica, registral o financiera de la propiedad.",
+    body: "Las fichas se publican sin una revisión previa del equipo, que puede ocultarlas si no cumplen estas condiciones. Zentro Urbano no hace una verificación legal, técnica, registral o financiera de la propiedad.",
   },
   {
     title: "Contacto y operaciones",

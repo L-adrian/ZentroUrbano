@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       }
       if (action === "volver_a_publicar") {
         const result = await requestListingRepublish(account.id, slug);
-        revalidateListingPages(null);
+        revalidateListingPages(slug);
         return reply(200, { ok: true, accion: action, ...result });
       }
       const change = action === "confirmar" ? "confirm" : "rented";

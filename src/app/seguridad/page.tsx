@@ -34,7 +34,7 @@ const questions = [
   },
   {
     question: "¿Zentro Urbano verifica a los dueños?",
-    answer: "Por ahora no verificamos la identidad de los dueños. Revisamos fotos, precio y datos antes de publicar, pero eso no reemplaza que tú compruebes a quién le alquilas.",
+    answer: "Por ahora no verificamos la identidad de los dueños. Los anuncios se publican al momento y ocultamos los que nos reportan como falsos, pero eso no reemplaza que tú compruebes a quién le alquilas.",
   },
 ];
 

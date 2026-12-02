@@ -1,3 +1,4 @@
+import { findVulgarInFields } from "@/lib/vulgar-words";
 import { beforeVisitFields, parseBeforeVisitInput, readBeforeVisit, type BeforeVisit } from "@/lib/before-visit";
 import { parseCurrencyAmount, parsePropertyExchangeRate } from "@/lib/currency";
 import { findDepartment } from "@/lib/regions";
@@ -144,7 +145,10 @@ export function publicationFieldStep(field: string): 1 | 2 {
 }
 
 export function getPublicationStepErrors(step: number, value: unknown, contactName: unknown, whatsapp: unknown): PublicationFieldErrors {
-  const errors = { ...validatePublicationDetails(value).fieldErrors, ...getPublicationContactErrors(contactName, whatsapp) };
+  const errors: Record<string, string> = { ...validatePublicationDetails(value).fieldErrors, ...getPublicationContactErrors(contactName, whatsapp) };
+  // A vulgar word stops the step it was written in (listings publish without an admin review).
+  const vulgar = findVulgarInFields({ contactName, ...(value && typeof value === "object" ? value as Record<string, unknown> : {}) });
+  if (vulgar && !errors[vulgar.field]) errors[vulgar.field] = vulgar.message;
   return Object.fromEntries(Object.entries(errors).filter(([field]) => publicationFieldStep(field) === step));
 }
 

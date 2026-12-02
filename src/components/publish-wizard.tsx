@@ -485,7 +485,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
       setMessage(Object.values(wizardStepErrors(invalidStep, form)).join(" ") || "Revisa las fotos y sus categorías antes de enviar.");
       return;
     }
-    if (forOwner && !ownerAccess.location) {
+    if (!ownerAccess.location) {
       setStatus("error");
       setMessage("Marca en el mapa dónde está la vivienda. Así se publica al momento.");
       return;
@@ -522,7 +522,8 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
         notes: `Solicitud de publicación directa. Calidad ${quality.score}%.`,
         website: "",
         ...(prefill?.kind === "correction" && prefill.requestId ? { correctionOf: prefill.requestId } : {}),
-        ...(forOwner ? { ownerAccount: { email: ownerAccess.email.trim(), password: ownerAccess.password }, location: ownerAccess.location } : {}),
+        location: ownerAccess.location,
+        ...(forOwner ? { ownerAccount: { email: ownerAccess.email.trim(), password: ownerAccess.password } } : {}),
         photoReport: photos.map((photo) => ({
           fileName: photo.file.name,
           category: photo.category,
@@ -547,16 +548,16 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
         throw new Error(data.message ?? "No se pudo guardar la solicitud.");
       }
 
-      setReceipt({ requestId: data.requestId, photosStored: data.photosStored, ...(forOwner ? { ownerLogin: data.ownerLogin, propertySlug: data.status === "approved" ? data.propertySlug ?? null : null, ownerPassword: ownerAccess.password, ownerName: form.ownerName.trim(), ownerPhone: normalizePublicationPhone(form.phone) ?? "" } : {}) });
-      if (forOwner) setOwnerAccess({ email: "", password: "", location: null });
+      setReceipt({ requestId: data.requestId, photosStored: data.photosStored, propertySlug: data.status === "approved" ? data.propertySlug ?? null : null, ...(forOwner ? { ownerLogin: data.ownerLogin, ownerPassword: ownerAccess.password, ownerName: form.ownerName.trim(), ownerPhone: normalizePublicationPhone(form.phone) ?? "" } : {}) });
+      setOwnerAccess({ email: "", password: "", location: null });
       setStatus("success");
       // The next publication from this page is a new envío, not a retry of this one.
       submissionKey.current = crypto.randomUUID();
       try { localStorage.removeItem(draftKey); } catch { /* Submission already succeeded. */ }
       void clearDraftPhotos(draftKey);
-      setMessage(prefill?.kind === "correction"
-        ? `Recibimos tu corrección. La revisaremos antes de publicar ${form.type === "Local" ? "el local" : "la vivienda"}.`
-        : `Solicitud recibida. Revisaremos los datos antes de publicar ${form.type === "Local" ? "el local" : "la vivienda"}.`);
+      setMessage(data.status === "approved"
+        ? `${form.type === "Local" ? "Tu local ya aparece" : "Tu vivienda ya aparece"} en Zentro Urbano. La gente ya puede verla y escribirte por WhatsApp.`
+        : `Recibimos ${form.type === "Local" ? "tu local" : "tu vivienda"}. Lo publicamos en unos minutos; verás el estado en Mi cuenta.`);
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof Error && error.name === "TimeoutError" ? "El envío tardó demasiado. Conservamos tus datos y fotos. Antes de reenviar, consulta a soporte si recibimos la solicitud." : error instanceof Error ? error.message : "No se pudo enviar la solicitud.");
@@ -575,16 +576,16 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
         <span className="flex h-10 w-10 items-center justify-center bg-[#edf7f2] text-[#176b4d]">
           <Check className="h-5 w-5" aria-hidden="true" />
         </span>
-        <h2 className="mt-5 text-2xl font-semibold tracking-tight">{prefill?.kind === "correction" ? "Recibimos tu corrección" : "Recibimos tu propiedad"}</h2>
+        <h2 className="mt-5 text-2xl font-semibold tracking-tight">{receipt?.propertySlug ? "¡Ya está publicada!" : "Recibimos tu propiedad"}</h2>
         <p className="mt-2 text-sm leading-6 text-neutral-600">{message}</p>
         {receipt && <p className="mt-3 text-sm text-neutral-600">{receipt.photosStored} {receipt.photosStored === 1 ? "foto guardada" : "fotos guardadas"}. Referencia: <strong className="break-all">{receipt.requestId}</strong></p>}
         <div className="mt-6 border-t border-neutral-200 pt-5 text-sm text-neutral-600">
           <p className="font-semibold text-neutral-900">Siguiente paso</p>
-          <p className="mt-1">Una persona del equipo revisará las fotos, el precio y los datos antes de publicarla. Por ahora no verificamos identidad. Verás el estado en Mi cuenta.</p>
+          <p className="mt-1">Cada 21 días te preguntamos si sigue libre. Desde Mi cuenta puedes editarla, pausarla o marcarla como alquilada.</p>
         </div>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/cliente" className="zu-button zu-button-primary">Ir a Mi cuenta<ArrowRight size={17} /></Link>
-          <Link href="/cliente/solicitudes" className="zu-button zu-button-secondary">Ver mis solicitudes</Link>
+          {receipt?.propertySlug ? <Link href={`/propiedades/${receipt.propertySlug}`} className="zu-button zu-button-primary">Ver mi anuncio<ArrowRight size={17} /></Link> : null}
+          <Link href="/cliente" className={`zu-button ${receipt?.propertySlug ? "zu-button-secondary" : "zu-button-primary"}`}>Ir a Mi cuenta{receipt?.propertySlug ? null : <ArrowRight size={17} />}</Link>
         </div>
       </div>
     );
@@ -644,7 +645,8 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
               onEdit={goToStep}
               acceptedTerms={acceptedTerms}
               onAcceptedTermsChange={setAcceptedTerms}
-              forOwner={forOwner ? { access: ownerAccess, onChange: setOwnerAccess } : undefined}
+              place={{ access: ownerAccess, onChange: setOwnerAccess }}
+              forOwner={Boolean(forOwner)}
             />
           ) : null}
 
@@ -712,7 +714,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
                 disabled={!acceptedTerms || status === "sending"}
                 className="inline-flex h-11 cursor-pointer items-center gap-2 bg-[#176b4d] px-5 text-sm font-semibold text-white hover:bg-[#10533b] disabled:cursor-not-allowed disabled:bg-neutral-300"
               >
-                {status === "sending" ? "Enviando..." : prefill?.kind === "correction" ? "Enviar corrección" : "Enviar para revisión"}
+                {status === "sending" ? "Publicando..." : "Publicar ahora"}
                 {status === "sending" ? <LoaderCircle className="zu-spin h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
               </button>
             )}
@@ -1143,6 +1145,7 @@ function ConfirmationStep({
   onEdit,
   acceptedTerms,
   onAcceptedTermsChange,
+  place,
   forOwner,
 }: {
   form: PropertyForm;
@@ -1150,7 +1153,8 @@ function ConfirmationStep({
   onEdit: (step: number) => void;
   acceptedTerms: boolean;
   onAcceptedTermsChange: (value: boolean) => void;
-  forOwner?: { access: OwnerAccess; onChange: (value: OwnerAccess) => void };
+  place: { access: OwnerAccess; onChange: (value: OwnerAccess) => void };
+  forOwner: boolean;
 }) {
   const symbol = form.currency === "BOB" ? "Bs" : "$us";
   const beforeVisit = beforeVisitRows(parseBeforeVisitInput(form).values) ?? [];
@@ -1158,7 +1162,7 @@ function ConfirmationStep({
     .filter(([key]) => form[key]).map(([, label]) => label);
   return (
     <section>
-      <StepHeading title="Revisa antes de enviar" copy="Así llega tu anuncio al equipo. Una persona revisa fotos, precio y datos antes de publicarlo. Por ahora no verificamos identidad." />
+      <StepHeading title="Revisa antes de publicar" copy="Así se verá tu anuncio. Se publica al momento, sin esperar aprobación, siempre que los textos no tengan palabras vulgares. Por ahora no verificamos identidad." />
 
       <ReviewSection title={`Fotos (${photos.length})`} onEdit={() => onEdit(0)}>
         <ul className="review-photos">
@@ -1214,7 +1218,8 @@ function ConfirmationStep({
         <CostSummary form={form} />
       </ReviewSection>
 
-      {forOwner ? <OwnerAccessFields form={form} access={forOwner.access} onChange={forOwner.onChange} /> : null}
+      <PlaceField form={form} access={place.access} onChange={place.onChange} forOwner={forOwner} />
+      {forOwner ? <OwnerAccessFields form={form} access={place.access} onChange={place.onChange} /> : null}
 
       <label className="mt-6 flex cursor-pointer items-start gap-3 border border-neutral-300 p-4">
         <input type="checkbox" checked={acceptedTerms} onChange={(event) => onAcceptedTermsChange(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#176b4d]" />
@@ -1228,17 +1233,14 @@ function ConfirmationStep({
   );
 }
 
-// The owner's sign-in: their WhatsApp number (or email, when given) and a password the aliado
-// passes on to them. The owner can change it later in Mi cuenta.
-function OwnerAccessFields({ form, access, onChange }: { form: PropertyForm; access: OwnerAccess; onChange: (value: OwnerAccess) => void }) {
-  const login = normalizePublicationPhone(form.phone)?.slice(3) ?? "";
+// Where the home is: marked by whoever publishes, so it goes live without an admin placing it.
+function PlaceField({ form, access, onChange, forOwner }: { form: PropertyForm; access: OwnerAccess; onChange: (value: OwnerAccess) => void; forOwner: boolean }) {
   const [picking, setPicking] = useState(false);
   const center = (findDepartment(form.department) ?? defaultDepartment).center;
   return (
-    <>
     <div className="review-section owner-access-place">
       <div className="review-section-heading"><h3>Ubicación en el mapa</h3></div>
-      <p className="text-sm leading-6 text-neutral-600">Como lo publicas tú, sale al momento sin revisión. Marca dónde está para que aparezca en el mapa.</p>
+      <p className="text-sm leading-6 text-neutral-600">{forOwner ? "Marca dónde está la vivienda para que aparezca en el mapa." : `Marca dónde está ${form.type === "Local" ? "tu local" : "tu vivienda"} para que aparezca en el mapa. Puedes mover el punto unas cuadras si prefieres no mostrar la casa exacta.`}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => setPicking(true)} className="inline-flex h-11 cursor-pointer items-center gap-2 border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 hover:border-neutral-950">
           <MapPin className="h-4 w-4" aria-hidden="true" />{access.location ? "Cambiar el punto" : "Marcar en el mapa"}
@@ -1254,6 +1256,14 @@ function OwnerAccessFields({ form, access, onChange }: { form: PropertyForm; acc
         />
       ) : null}
     </div>
+  );
+}
+
+// The owner's sign-in: their WhatsApp number (or email, when given) and a password the aliado
+// passes on to them. The owner can change it later in Mi cuenta.
+function OwnerAccessFields({ form, access, onChange }: { form: PropertyForm; access: OwnerAccess; onChange: (value: OwnerAccess) => void }) {
+  const login = normalizePublicationPhone(form.phone)?.slice(3) ?? "";
+  return (
     <div className="review-section owner-access">
       <div className="review-section-heading"><h3>Cuenta del dueño</h3></div>
       <p className="text-sm leading-6 text-neutral-600">Se crea al enviar, sin Google. Con ella el dueño entra en zentrourbano.com/login para ver visitas, pausar o editar su anuncio.</p>
@@ -1275,7 +1285,6 @@ function OwnerAccessFields({ form, access, onChange }: { form: PropertyForm; acc
         </Field>
       </div>
     </div>
-    </>
   );
 }
 
