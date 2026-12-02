@@ -35,7 +35,7 @@ import {
 } from "@/lib/map-config";
 import { departmentOfCity } from "@/lib/regions";
 import type { Property } from "@/lib/properties";
-import { getDirectRentals } from "@/lib/rentals";
+import { getDirectListings } from "@/lib/rentals";
 
 type LeafletPropertyMapProps = {
   properties: Property[];
@@ -87,7 +87,7 @@ export function LeafletPropertyMap({
   preserveView = false,
 }: LeafletPropertyMapProps) {
   const mapProperties = useMemo(
-    () => getDirectRentals(properties).filter(hasValidPropertyCoordinates),
+    () => getDirectListings(properties).filter(hasValidPropertyCoordinates),
     [properties],
   );
   const [selectedSlug, setSelectedSlug] = useState(mapProperties[0]?.slug);

@@ -1113,7 +1113,7 @@ function PriceStep({
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <Field label={isAnticretico ? "Monto del anticrético" : "Alquiler mensual"} icon={<CircleDollarSign className="h-4 w-4" />}>
           <input value={form.price} onChange={(event) => updateField("price", event.target.value)} type="text" inputMode="decimal" placeholder={isAnticretico ? "Ej. 140.000" : "Ej. 3.400"} aria-describedby="publication-price-help" aria-invalid={Boolean(errors.price)} className={inputClassName} />
-          <span id="publication-price-help" className="text-xs text-neutral-600">Puedes escribir 3400 o 3.400. Para centavos: 3.400,50.</span>
+          <span id="publication-price-help" className="text-xs text-neutral-600">{isAnticretico ? "Puedes escribir 140000 o 140.000." : "Puedes escribir 3400 o 3.400. Para centavos: 3.400,50."}</span>
         </Field>
         <Field label="Moneda">
           <select value={form.currency} onChange={(event) => updateField("currency", event.target.value as PropertyForm["currency"])} className={inputClassName}>
@@ -1259,8 +1259,8 @@ function ConfirmationStep({
         <input type="checkbox" checked={acceptedTerms} onChange={(event) => onAcceptedTermsChange(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#176b4d]" />
         <span className="text-sm leading-6 text-neutral-700">
           {forOwner
-            ? "Confirmo que el dueño me pidió publicar su vivienda, que el contrato de alquiler será directo con el dueño y que nadie cobra comisión. La información es correcta."
-            : "Confirmo que soy propietario, que el contrato de alquiler será directo conmigo y que no cobro comisión de intermediación. La información es correcta."}
+            ? `Confirmo que el dueño me pidió publicar su vivienda, que el contrato de ${form.operation === "Anticrético" ? "anticrético" : "alquiler"} será directo con el dueño y que nadie cobra comisión. La información es correcta.`
+            : `Confirmo que soy propietario, que el contrato de ${form.operation === "Anticrético" ? "anticrético" : "alquiler"} será directo conmigo y que no cobro comisión de intermediación. La información es correcta.`}
         </span>
       </label>
     </section>
