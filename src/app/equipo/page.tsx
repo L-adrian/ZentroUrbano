@@ -45,7 +45,7 @@ const rules = [
 const objections = [
   { q: "\"¿Cuánto me cobran?\"", a: "Nada. Publicar es gratis y no hay comisión por alquilar. Si quiere ayuda extra, como fotos o un anuncio destacado, es opcional y tiene precio fijo." },
   { q: "\"¿Y entonces de qué viven?\"", a: "De servicios opcionales para los dueños que los quieren: fotos, recorridos 3D, anuncios destacados y paquetes." },
-  { q: "\"¿Quién va a ver mi número?\"", a: "Las personas interesadas en su vivienda, que le escriben directo por WhatsApp. Antes de publicar revisamos cada anuncio." },
+  { q: "\"¿Quién va a ver mi número?\"", a: "Las personas interesadas en su vivienda, que le escriben directo por WhatsApp. Si algo no cuadra, el anuncio se puede ocultar en cualquier momento." },
 ];
 
 export default function EquipoPage() {

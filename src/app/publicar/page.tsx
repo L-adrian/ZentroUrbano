@@ -42,7 +42,7 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
           <p className="zu-eyebrow">PARA PROPIETARIOS</p>
           <h1 className="mt-3 text-3xl font-semibold">Dale un nuevo comienzo a tu vivienda.</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
-            Publicar es gratis. Contrato directo con el propietario, sin comisiones de intermediación. Una persona del equipo revisa tu anuncio antes de publicarlo.
+            Publicar es gratis. Contrato directo con el propietario, sin comisiones de intermediación. Tu anuncio se publica al momento, siempre que no tenga palabras vulgares.
           </p>
         </div>
         <div className="publication-account-bar"><span>Publicando como <strong>{account.display_name}</strong></span><SupportWhatsAppButton /></div>

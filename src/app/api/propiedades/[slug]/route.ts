@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { findVulgarInFields } from "@/lib/vulgar-words";
 import { canEditProperty } from "@/lib/mysql-auth";
 import { executeQuery, hasDatabaseConfig, queryOne } from "@/lib/mysql";
 import { isRentalPropertyType } from "@/lib/rentals";
@@ -66,6 +67,9 @@ export async function PATCH(
     (payload.video != null && payload.video !== "" && !getPropertyVideoUrl(payload.video))) {
     return NextResponse.json({ok:false,stored:false,message:"Revisa precio, medidas y ubicación. Las fotos o videos deben tener una URL permanente; los archivos nuevos requieren una nueva solicitud."},{status:400});
   }
+  // Listings are public without an admin review, so edits can't add vulgar words either.
+  const vulgar=findVulgarInFields({title:payload.title,shortDescription:payload.shortDescription,longDescription:payload.longDescription,zone:payload.zone,address:payload.address,requirements:payload.requirements});
+  if (vulgar) return NextResponse.json({ok:false,stored:false,code:"VULGAR_TEXT",message:vulgar.message},{status:400});
 
   const currency = text(payload.currency);
   const hasExchangeRate = Object.hasOwn(payload, "exchangeRate");

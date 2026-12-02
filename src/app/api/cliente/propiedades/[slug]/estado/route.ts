@@ -22,7 +22,7 @@ export async function POST(request: Request, context: RouteContext<"/api/cliente
   try {
     if (action === "republish") {
       const result = await requestListingRepublish(owner.id, slug);
-      revalidateListingPages(null);
+      revalidateListingPages(slug);
       return NextResponse.json({ ok: true, ...result });
     }
     await updateListingAvailability(slug, action, owner.id);

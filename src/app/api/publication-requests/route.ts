@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { saveContactLeads } from "@/lib/contact-leads";
 import { hasDatabaseConfig, requiresDatabase } from "@/lib/mysql";
 import { getPublicationContactErrors, normalizePublicationPhone, validatePublicationDetails } from "@/lib/publication-input";
+import { findVulgarInFields } from "@/lib/vulgar-words";
 import { ownerCorrectableRequest, PublicationError, revalidateListingPages, reviewDatabaseRequest, storeAliadoRequest, storeDatabaseRequest, type UploadedPhoto } from "@/lib/database-publications";
 import { parseOwnerCoordinates } from "@/lib/owner-location";
 import bcrypt from "bcryptjs";
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
   if (requiresDatabase() && !hasDatabaseConfig()) return NextResponse.json({ok:false,message:"La base de datos no está configurada."},{status:503});
   const account = await getCurrentAccount();
   if (!account) {
-    return NextResponse.json({ ok: false, code: "AUTH_REQUIRED", message: "Inicia sesión para enviar tu vivienda a revisión." }, { status: 401 });
+    return NextResponse.json({ ok: false, code: "AUTH_REQUIRED", message: "Inicia sesión para publicar tu vivienda." }, { status: 401 });
   }
   // An aliado publishes only for an owner, creating the owner's account in the same envío.
   const aliado = account.kind === "aliado" && account.storage === "mysql" ? await getTeamMemberByAccount(account.id).catch(() => null) : null;
@@ -93,14 +94,19 @@ export async function POST(request: NextRequest) {
   if (Object.keys(fieldErrors).length) {
     return NextResponse.json({ ok: false, code: "VALIDATION_ERROR", fieldErrors, message: Object.values(fieldErrors).join(" ") }, { status: 400 });
   }
+  // Nothing vulgar in any text: listings are published without an admin review.
+  const vulgar = findVulgarInFields({ contactName, ...(payload.details && typeof payload.details === "object" ? payload.details as Record<string, unknown> : {}) });
+  if (vulgar) {
+    return NextResponse.json({ ok: false, code: "VULGAR_TEXT", fieldErrors: { [vulgar.field]: vulgar.message }, message: vulgar.message }, { status: 400 });
+  }
   const normalizedPhone = normalizePublicationPhone(whatsapp)!;
   const ownerAccount = aliado ? await checkOwnerAccount(payload.ownerAccount, contactName, normalizedPhone) : null;
   if (ownerAccount && !ownerAccount.ok) {
     return NextResponse.json({ ok: false, code: "OWNER_ACCOUNT", message: ownerAccount.message }, { status: 400 });
   }
-  // The aliado marks the home on the map, so it can be published without the admin review.
-  const aliadoPoint = aliado ? parseOwnerCoordinates(payload.location) : null;
-  if (aliado && !aliadoPoint) {
+  // Whoever publishes marks the home on the map, so it is published without the admin review.
+  const point = parseOwnerCoordinates(payload.location);
+  if (hasDatabaseConfig() && !point) {
     return NextResponse.json({ ok: false, message: "Marca en el mapa dónde está la vivienda." }, { status: 400 });
   }
   const key = request.headers.get("idempotency-key") || "";
@@ -136,7 +142,7 @@ export async function POST(request: NextRequest) {
       let published: { status: string; slug: string | null } | null = null;
       if (result.status === "pending_review") {
         published = await reviewDatabaseRequest(result.requestId, `aliado:${aliado.member.slug}`, {
-          decision: "approve", confirmed: true, latitude: aliadoPoint!.lat, longitude: aliadoPoint!.lng, reason: "Publicado directo por Aliado Zentro.",
+          decision: "approve", confirmed: true, latitude: point!.lat, longitude: point!.lng, reason: "Publicado directo por Aliado Zentro.",
         }).catch((error) => { console.error("aliado direct publish failed", error); return null; });
         if (published?.slug) revalidateListingPages(published.slug);
       }
@@ -156,7 +162,16 @@ export async function POST(request: NextRequest) {
       const result = await storeDatabaseRequest({id:requestId,accountId:account.id,accountEmail:account.email,contactName,
         whatsapp:normalizedPhone,sourceText,details,
         price:details.price,currency:details.currency,exchangeRate:details.exchangeRate,...(correctionOf ? {correctionOf} : {})},uploaded,key);
-      return NextResponse.json({ok:true,...result},{status:201});
+      // Published right away; Zentro can still hide it from the admin panel. If publishing fails,
+      // the request waits in /admin/solicitudes like before.
+      let published: { status: string; slug: string | null } | null = null;
+      if (result.status === "pending_review") {
+        published = await reviewDatabaseRequest(result.requestId, "auto", {
+          decision: "approve", confirmed: true, latitude: point!.lat, longitude: point!.lng, reason: "Publicado directo por el dueño (sin palabras vulgares).",
+        }).catch((error) => { console.error("owner direct publish failed", error); return null; });
+        if (published?.slug) revalidateListingPages(published.slug);
+      }
+      return NextResponse.json({ok:true,...result,...(published ? {status:published.status,propertySlug:published.slug} : {})},{status:201});
     } catch(error) {
       return NextResponse.json({ok:false,...(error instanceof PublicationError && error.code ? {code:error.code} : {}),message:error instanceof PublicationError ? error.message : "No pudimos guardar la solicitud en la base de datos. Conservamos tus datos; intenta nuevamente."},{status:error instanceof PublicationError ? error.status : 503});
     }
