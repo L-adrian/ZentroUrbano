@@ -75,7 +75,7 @@ test("authenticated publication still enforces direct rentals and photo requirem
   for (const change of [{ operation: "Compra" }, { operation: "Anticrético" }, { publisherKind: "agency" }, { ownerConfirmed: false }, { propertyType: "Terreno" }]) {
     const response = await request("/api/publication-requests", { ...payload, ...change }, cookie);
     assert.equal(response.status, 400);
-    assert.match((await response.json()).message, /Solo aceptamos viviendas en alquiler directo/);
+    assert.match((await response.json()).message, /Solo aceptamos viviendas en alquiler o anticrético directo/);
   }
   const response = await request("/api/publication-requests", payload, cookie);
   assert.equal(response.status, 400);

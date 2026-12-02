@@ -4,7 +4,7 @@ import { BellRing, Mail, MessageCircle } from "lucide-react";
 import { AdminSearchAlertActions } from "@/components/admin-search-alert-actions";
 import { getPublishedPropertiesData } from "@/lib/property-data";
 import { readRentalSearchParams, searchRentals } from "@/lib/property-search";
-import { getDirectRentals } from "@/lib/rentals";
+import { getDirectAnticreticos, getDirectRentals } from "@/lib/rentals";
 import { formatAlertWhatsapp, normalizeAlertEmail } from "@/lib/search-alert-input";
 import { listSearchAlerts, type SearchAlert } from "@/lib/search-alerts";
 import { buildSeoMetadata } from "@/lib/seo";
@@ -29,7 +29,7 @@ function noticeText(alert: SearchAlert, matches: { title: string; slug: string }
     `${greeting}, te escribe Zentro Urbano por tu alerta: ${alert.summary}.`,
     matches.length === 1 ? "Hay una vivienda que coincide:" : `Hay ${matches.length} viviendas que coinciden:`,
     ...lines,
-    `Ver la búsqueda completa: ${absoluteUrl(`/propiedades?${alert.params}`)}`,
+    `Ver la búsqueda completa: ${absoluteUrl(`${new URLSearchParams(alert.params).get("operacion") === "anticretico" ? "/anticretico" : "/propiedades"}?${alert.params}`)}`,
     `Si ya no quieres estos avisos: ${absoluteUrl(`/alertas/baja/${alert.id}`)}`,
   ].join("\n");
 }
@@ -37,12 +37,13 @@ function noticeText(alert: SearchAlert, matches: { title: string; slug: string }
 export default async function AdminAlertsPage() {
   const [alerts, properties] = await Promise.all([listSearchAlerts(), getPublishedPropertiesData()]);
   const rentals = getDirectRentals(properties);
+  const anticreticos = getDirectAnticreticos(properties);
   const rows = (alerts ?? []).map((alert) => {
     const search = new URLSearchParams(alert.params);
     const filters = readRentalSearchParams(search);
     // Alerts from before departments were saved are all from Santa Cruz.
     const department = findDepartment(search.get(departmentParam)) ?? defaultDepartment;
-    const inDepartment = rentals.filter((property) => isInDepartment(property.city, department));
+    const inDepartment = (search.get("operacion") === "anticretico" ? anticreticos : rentals).filter((property) => isInDepartment(property.city, department));
     // A price typed in the search text is read in the currency the person was using.
     const currency = search.get("currency") === "USD" ? "USD" : "BOB";
     const results = searchRentals(inDepartment, filters, filters.priceCurrency ?? currency);

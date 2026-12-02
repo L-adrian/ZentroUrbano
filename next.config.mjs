@@ -57,11 +57,6 @@ const nextConfig = {
         permanent: true,
       },
       {
-        source: "/anticretico/:path*",
-        destination: "/propiedades",
-        permanent: true,
-      },
-      {
         source: "/alquiler-scz",
         destination: "/alquiler/santa-cruz-de-la-sierra",
         permanent: true,

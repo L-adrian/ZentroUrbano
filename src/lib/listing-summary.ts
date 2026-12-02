@@ -138,3 +138,11 @@ export function getListingHighlights(property: Property, limit = 3) {
     property.grill ? "Churrasquera" : null,
   ].filter((value): value is string => Boolean(value)).slice(0, limit);
 }
+
+// "Anticrético · 2 años": what an anticrético card and listing show instead of "Para entrar".
+export function getAnticreticoSummary(property: Pick<Property, "operation" | "rentalDetails">) {
+  if (property.operation !== "Anticrético") return null;
+  const months = property.rentalDetails?.anticreticoMonths ?? null;
+  const term = !months ? "plazo a consultar" : months % 12 === 0 ? (months === 12 ? "1 año" : `${months / 12} años`) : `${months} meses`;
+  return { term, label: `Anticrético · ${term}` };
+}

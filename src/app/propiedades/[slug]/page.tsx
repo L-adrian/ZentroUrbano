@@ -44,7 +44,7 @@ import { buildSeoMetadata } from "@/lib/seo";
 import { citySlug, filterPropertiesByCity, filterPropertiesBySeoRoute, operationSlug, zoneSlug } from "@/lib/seo-routes";
 import { breadcrumbJsonLd, jsonLdScript } from "@/lib/structured-data";
 import { absoluteUrl } from "@/lib/site";
-import { getAvailabilityState, getEntryCost, getGuaranteeLabel } from "@/lib/listing-summary";
+import { getAnticreticoSummary, getAvailabilityState, getEntryCost, getGuaranteeLabel } from "@/lib/listing-summary";
 import { getPublicViewStats } from "@/lib/property-audience";
 import { whatsappContactPath } from "@/lib/property-contact";
 import { getPropertyParkingLabel } from "@/lib/property-parking";
@@ -83,8 +83,11 @@ export async function generateMetadata({
   }
 
   const property = found.property;
-  const seoTitle = /alquiler/i.test(property.title) ? property.title : `Alquiler: ${property.title}`;
-  const seoDescription = `Alquiler directo con el dueño en ${property.zone}, ${property.city}. ${property.shortDescription}`.slice(0, 300);
+  const isAnticretico = property.operation === "Anticrético";
+  const seoTitle = isAnticretico
+    ? (/anticr[eé]tico/i.test(property.title) ? property.title : `Anticrético: ${property.title}`)
+    : /alquiler/i.test(property.title) ? property.title : `Alquiler: ${property.title}`;
+  const seoDescription = `${isAnticretico ? "Anticrético" : "Alquiler"} directo con el dueño en ${property.zone}, ${property.city}. ${property.shortDescription}`.slice(0, 300);
   return buildSeoMetadata({
     title: seoTitle,
     description: seoDescription,
@@ -97,8 +100,7 @@ export async function generateMetadata({
       property.title,
       `${property.type} en ${property.zone}`,
       `${property.operation} en ${property.city}`,
-      `alquiler en ${property.zone}`,
-      "alquiler dueño directo Santa Cruz",
+      ...(isAnticretico ? [`anticrético en ${property.zone}`, `anticrético ${property.city}`, "anticrético dueño directo"] : [`alquiler en ${property.zone}`, "alquiler dueño directo Santa Cruz"]),
       "Zentro Urbano",
     ],
   });
@@ -153,7 +155,7 @@ export default async function PropertyDetailPage({
   const cityPath = `/${operationSlug(property.operation)}/${citySlug(property)}`;
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Inicio", path: "/" },
-    { name: `Alquiler en ${property.city}`, path: cityPath },
+    { name: `${property.operation} en ${property.city}`, path: cityPath },
     { name: property.zone, path: `${cityPath}/${zoneSlug(property)}` },
     { name: property.title, path: `/propiedades/${property.slug}` },
   ]);
@@ -228,7 +230,7 @@ export default async function PropertyDetailPage({
 
               <div className="mt-6 flex flex-col gap-4 border-y border-neutral-200 py-5 sm:flex-row sm:items-center sm:justify-between lg:hidden">
                 <div>
-                  <p className="text-xs font-semibold uppercase text-neutral-500">Alquiler mensual</p>
+                  <p className="text-xs font-semibold uppercase text-neutral-500">{property.operation === "Anticrético" ? "Anticrético" : "Alquiler mensual"}</p>
                   <PriceDisplay
                     property={property}
                     className="mt-1 block text-3xl font-bold tracking-tight text-neutral-950 sm:text-4xl"
@@ -269,7 +271,7 @@ export default async function PropertyDetailPage({
                   </span>
                 </p>
               ) : null}
-              <CostsBlock property={property} />
+              {property.operation === "Anticrético" ? <AnticreticoCostsBlock property={property} /> : <CostsBlock property={property} />}
               <BeforeVisitBlock property={property} />
               {/* On desktop the same notice sits in the contact card beside the gallery. */}
               <div className="lg:hidden">
@@ -357,7 +359,7 @@ export default async function PropertyDetailPage({
                 Otras opciones parecidas
               </h2>
               <Link href={`${cityPath}/${zoneSlug(property)}`} className="text-sm font-semibold text-[#176b4d] hover:underline">
-                Ver alquileres en {property.zone}
+                Ver {property.operation === "Anticrético" ? "anticréticos" : "alquileres"} en {property.zone}
               </Link>
             </div>
             <div className="mt-8 grid gap-5 md:grid-cols-3">
@@ -522,6 +524,31 @@ function featureList(property: Property) {
   ];
 
   return features.filter((feature) => feature.enabled);
+}
+
+// Anticrético: the lump sum, the term and what is paid each month, plus the checks to do before
+// handing over money. Orientation, not legal advice; Zentro never handles the money.
+function AnticreticoCostsBlock({ property }: { property: Property }) {
+  const details = property.rentalDetails;
+  const summary = getAnticreticoSummary(property);
+  const price = (amount: number) => <PriceDisplay property={{ ...property, price: amount }} showPeriod={false} showExchangeRate={false} />;
+  const expenses = !details || details.expensesMode === "consult" ? <span className="entry-cost-pending">Pendiente de consulta</span>
+    : details.commonExpenses > 0 ? price(details.commonExpenses)
+    : details.expensesMode === "included" ? "Las paga el propietario" : "No se cobran";
+  return (
+    <section className="entry-cost mt-4" aria-labelledby="entry-cost-title">
+      <h2 id="entry-cost-title">Anticrético</h2>
+      <dl>
+        <div><dt>Monto que entregas</dt><dd>{price(property.price)}</dd></div>
+        <div><dt>Plazo</dt><dd>{summary?.term ?? "Plazo a consultar"}</dd></div>
+        <div><dt>Expensas al mes</dt><dd>{expenses}</dd></div>
+        <div className="total"><dt>Al terminar</dt><dd>Te devuelven {price(property.price)}</dd></div>
+      </dl>
+      <p className="entry-cost-note anticretico-legal-note">
+        Antes de entregar dinero: pide el folio real y verifica en Derechos Reales que la vivienda está a nombre del dueño y sin hipoteca, firma el contrato ante notario y regístralo. Zentro Urbano no recibe ni maneja dinero. <Link href="/guias/anticretico" className="font-medium underline">Cómo hacer un anticrético seguro</Link>
+      </p>
+    </section>
+  );
 }
 
 // One cost summary with the same names as the cards; anything the owner didn't give stays pending.

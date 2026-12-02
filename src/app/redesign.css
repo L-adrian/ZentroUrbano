@@ -1317,3 +1317,12 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (min-width: 1180px) and (max-width: 1279px) { .header-nav a { padding-inline: 6px; } }
 /* Admin on phones: a wide child (a table, a long email) no longer widens the whole page past the screen. */
 .admin-page { grid-template-columns: minmax(0, 1fr); }
+
+/* Anticrético (2026-12): "Alquiler | Anticrético" switch above the catalog search, and the card line. */
+.catalog-operation-switch { display: inline-flex; gap: 4px; margin-bottom: 12px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.catalog-operation-switch a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 650; color: var(--muted); }
+.catalog-operation-switch a:hover { color: var(--foreground); }
+.catalog-operation-switch a[aria-current="page"] { background: var(--brand); color: #fff; }
+.catalog-operation-switch a[aria-current="page"] .zu-new-badge { background: var(--surface); color: var(--brand); }
+.rental-entry-label.is-anticretico { color: var(--foreground); font-weight: 600; }
+.anticretico-legal-note { margin-top: 10px; padding: 10px 12px; border: 1px solid #f0d49a; background: #fff8e8; color: #5c3b00; }

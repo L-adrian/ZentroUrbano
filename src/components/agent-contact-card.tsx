@@ -6,7 +6,7 @@ import { ReportListingButton } from "@/components/report-listing-button";
 import { SafetyNotice } from "@/components/safety-notice";
 import { WhatsappQuestionsButton } from "@/components/whatsapp-questions-button";
 import type { AvailabilityState } from "@/lib/listing-summary";
-import { getEntryCost } from "@/lib/listing-summary";
+import { getAnticreticoSummary, getEntryCost } from "@/lib/listing-summary";
 import { getPropertyContactCopy, isExternalContactUrl, whatsappContactPath } from "@/lib/property-contact";
 import type { Property } from "@/lib/properties";
 import { suggestedQuestions } from "@/lib/whatsapp-questions";
@@ -27,6 +27,7 @@ export function AgentContactCard({ property, availability, visitHref = null }: A
   const questions = contactUsesReference ? null : (
     <WhatsappQuestionsButton slug={property.slug} source="ficha" suggested={suggestedQuestions(property)} />
   );
+  const anticretico = getAnticreticoSummary(property);
   const agentInitials = agent.name
     .split(" ")
     .map((part) => part[0])
@@ -37,9 +38,9 @@ export function AgentContactCard({ property, availability, visitHref = null }: A
   return (
     <div className="owner-contact-card border border-neutral-300 bg-white p-5">
       <div className="hidden lg:block">
-        <p className="text-xs font-semibold uppercase text-neutral-500">Alquiler mensual</p>
+        <p className="text-xs font-semibold uppercase text-neutral-500">{anticretico ? "Anticrético" : "Alquiler mensual"}</p>
         <PriceDisplay property={property} className="mt-1 block text-3xl font-bold tracking-tight text-neutral-950" />
-        <p className="mt-1 text-sm text-neutral-600">
+        {anticretico ? <p className="mt-1 text-sm text-neutral-600">Plazo: <strong className="font-semibold text-neutral-900">{anticretico.term}</strong>. El monto se devuelve completo al terminar.</p> : <p className="mt-1 text-sm text-neutral-600">
           Para entrar:{" "}
           {entry ? (
             <strong className="font-semibold text-neutral-900">
@@ -49,7 +50,7 @@ export function AgentContactCard({ property, availability, visitHref = null }: A
           ) : (
             "pendiente de consulta"
           )}
-        </p>
+        </p>}
         <p className={`owner-card-availability ${availability.fresh ? "is-fresh" : "is-unconfirmed"}`}>
           {availability.fresh ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <Clock3 className="h-4 w-4" aria-hidden="true" />}
           <span>{availability.fresh ? `Disponible · ${availability.detail.toLocaleLowerCase("es")}` : availability.label}</span>

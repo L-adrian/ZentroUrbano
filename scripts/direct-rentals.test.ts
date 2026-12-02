@@ -16,7 +16,7 @@ import {
   type RentalSearchFilters,
 } from "../src/lib/property-search";
 import { canonicalZone, locateHome, sectorFromCoordinates } from "../src/lib/santa-cruz-zones";
-import { getDirectRentals, isDirectRental, isRentalPropertyType } from "../src/lib/rentals";
+import { getDirectAnticreticos, getDirectRentals, isDirectAnticretico, isDirectListing, isDirectRental, isRentalPropertyType } from "../src/lib/rentals";
 import { getOperationSeoRoutes, getDepartmentSeoRoutes } from "../src/lib/seo-routes";
 import { getActiveSponsoredAds, getSponsoredAdById } from "../src/lib/sponsored-ads";
 
@@ -39,12 +39,22 @@ test("only direct-owner residential rentals are eligible", () => {
   }
 });
 
-test("SEO routes exclude agencies and non-rental inventory", () => {
-  assert.deepEqual(getOperationSeoRoutes(excluded), []);
+test("SEO routes exclude agencies and sales; owner anticréticos get their own routes", () => {
+  const notListed = excluded.filter((property) => property.slug !== "owner-anticretico");
+  assert.deepEqual(getOperationSeoRoutes(notListed), []);
   assert.deepEqual(getDepartmentSeoRoutes(excluded), []);
   const routes = getOperationSeoRoutes([...excluded, ownerRental]);
-  assert.equal(routes.length, 1);
-  assert.equal(routes[0].operation, "alquiler");
+  assert.deepEqual(routes.map((route) => route.operation).sort(), ["alquiler", "anticretico"]);
+});
+
+test("anticrético: owner homes only, kept out of the rental catalog", () => {
+  const anticretico = excluded.find((property) => property.slug === "owner-anticretico")!;
+  assert.equal(isDirectAnticretico(anticretico), true);
+  assert.equal(isDirectListing(anticretico), true);
+  assert.equal(isDirectAnticretico({ ...anticretico, publisher: { ...anticretico.publisher, kind: "agency" } }), false);
+  assert.equal(isDirectAnticretico({ ...anticretico, type: "Local" }), false);
+  assert.deepEqual(getDirectAnticreticos([...excluded, ownerRental]), [anticretico]);
+  assert.equal(getDirectRentals([anticretico]).length, 0);
 });
 
 test("agency promotion cannot be displayed or opened through its ad id", () => {

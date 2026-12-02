@@ -40,7 +40,8 @@ function isMissingTable(error: unknown) {
 export function cleanAlertParams(raw: string) {
   const source = new URLSearchParams(raw.replace(/^\?/, ""));
   const clean = new URLSearchParams();
-  for (const key of [...(rentalSearchParamKeys as readonly string[]), departmentParam]) {
+  // "operacion=anticretico": an alert from the anticrético sector.
+  for (const key of [...(rentalSearchParamKeys as readonly string[]), departmentParam, "operacion"]) {
     for (const value of source.getAll(key)) {
       if (value.trim()) clean.append(key, value.trim().slice(0, 120));
     }

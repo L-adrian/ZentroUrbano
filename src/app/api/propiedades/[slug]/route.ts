@@ -38,7 +38,7 @@ export async function PATCH(
     );
   }
 
-  if (payload.operation !== "Alquiler" || !isRentalPropertyType(payload.type)) {
+  if (!(payload.operation === "Alquiler" || (payload.operation === "Anticrético" && payload.type !== "Local")) || !isRentalPropertyType(payload.type)) {
     return NextResponse.json(
       { ok: false, stored: false, message: "Solo se pueden gestionar viviendas en alquiler directo." },
       { status: 400 },

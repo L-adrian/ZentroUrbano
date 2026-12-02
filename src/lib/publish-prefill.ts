@@ -79,6 +79,8 @@ export function correctionFormValues(details: PublicationDetails, contact: { nam
     grill: details.grill,
     elevator: details.elevator,
     price: amount(details.price),
+    // An anticrético comes back as anticrético with its term.
+    ...(details.operation === "Anticrético" ? { operation: "Anticrético", anticreticoMonths: details.anticreticoMonths ? String(details.anticreticoMonths) : "" } : {}),
     ...costFields(details),
     description: details.description,
     ...beforeVisitFormValues(details),
@@ -107,6 +109,7 @@ export function similarUnitFormValues(property: Property): PrefillFormValues {
     patio: property.patio,
     grill: property.grill,
     elevator: property.elevator,
+    ...(property.operation === "Anticrético" ? { operation: "Anticrético", anticreticoMonths: details?.anticreticoMonths ? String(details.anticreticoMonths) : "" } : {}),
     ...(details
       ? costFields({ ...details, currency: property.currency, exchangeRate: property.exchangeRate ?? details.exchangeRate })
       : { currency: property.currency }),

@@ -72,7 +72,7 @@ import { getOwnerListingSuggestions, ownerListingChecks } from "@/lib/owner-list
 import { ownerLocationStatus } from "@/lib/owner-location";
 import { type Property, type PropertyType } from "@/lib/properties";
 import type { PetsPolicy } from "@/lib/publication-input";
-import { getDirectRentals, rentalPropertyTypes } from "@/lib/rentals";
+import { getDirectListings, rentalPropertyTypes } from "@/lib/rentals";
 import { whatsappUrl } from "@/lib/site";
 import { boliviaDayKey, defaultVisitSettings, visitShortLabel, visitWhenLabel } from "@/lib/visit-slots";
 import type { VisitBooking } from "@/lib/visits";
@@ -136,7 +136,7 @@ export function ClientDashboard({
     if (next !== "anuncios") setFocusSlug(null);
     window.history.replaceState(null, "", next === "resumen" ? window.location.pathname + window.location.search : `#${next}`);
   }
-  const baseProperties = useMemo(() => getDirectRentals(getDemoAccountProperties(account)), [account]);
+  const baseProperties = useMemo(() => getDirectListings(getDemoAccountProperties(account)), [account]);
   const [editedProperties, setEditedProperties] = useState<Record<string, Property>>({});
   const properties = useMemo(
     () => baseProperties.map((property) => editedProperties[property.slug] ?? property),

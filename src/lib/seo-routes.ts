@@ -1,9 +1,11 @@
 import { publishedProperties, type Operation, type Property } from "@/lib/properties";
 import { emptyRentalSearchFilters, searchRentals, type RentalSearchFilters } from "@/lib/property-search";
-import { isDirectRental } from "@/lib/rentals";
+import { isDirectListing, isDirectRental } from "@/lib/rentals";
 
 export const operationRouteMap: Record<string, Operation> = {
   alquiler: "Alquiler",
+  // Served by src/app/anticretico (a static folder wins over [operation]).
+  anticretico: "Anticrético",
 };
 
 export function slugifyForRoute(value: string) {
@@ -36,7 +38,7 @@ export function getOperationSeoRoutes(properties: Property[] = publishedProperti
 
   // Zone pages list homes (locales show only when that type is chosen), so a zone with only
   // locales would be an indexed page with "0 alquileres".
-  properties.filter((property) => isDirectRental(property) && property.type !== "Local").forEach((property) => {
+  properties.filter((property) => isDirectListing(property) && property.type !== "Local").forEach((property) => {
     const route = {
       operation: operationSlug(property.operation),
       city: citySlug(property),
@@ -79,7 +81,7 @@ export function filterPropertiesBySeoRoute({
 
   return properties.filter(
     (property) =>
-      isDirectRental(property) &&
+      isDirectListing(property) &&
       property.operation === operation &&
       citySlug(property) === citySlugParam &&
       zoneSlug(property) === zoneSlugParam,
@@ -114,7 +116,7 @@ export function filterPropertiesByCity({
   }
 
   return properties.filter(
-    (property) => isDirectRental(property) && property.operation === operation && citySlug(property) === citySlugParam,
+    (property) => isDirectListing(property) && property.operation === operation && citySlug(property) === citySlugParam,
   );
 }
 
@@ -123,7 +125,7 @@ export function getCitySeoRoutes(properties: Property[] = publishedProperties) {
 
   // Zone pages list homes (locales show only when that type is chosen), so a zone with only
   // locales would be an indexed page with "0 alquileres".
-  properties.filter((property) => isDirectRental(property) && property.type !== "Local").forEach((property) => {
+  properties.filter((property) => isDirectListing(property) && property.type !== "Local").forEach((property) => {
     const route = { operation: operationSlug(property.operation), city: citySlug(property) };
     uniqueRoutes.set(`${route.operation}/${route.city}`, route);
   });
