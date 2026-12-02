@@ -9,12 +9,18 @@ function request(route: string, init?: RequestInit) {
 }
 
 test("old agency and non-rental entry points redirect to rentals", options, async () => {
-  for (const route of ["/inmobiliarias", "/inmobiliarias/tu-balcon", "/compra", "/venta/santa-cruz/urbari", "/anticretico"]) {
+  for (const route of ["/inmobiliarias", "/inmobiliarias/tu-balcon", "/compra", "/venta/santa-cruz/urbari"]) {
     const response = await request(route);
     assert.equal(response.status, 308, route);
     assert.equal(new URL(response.headers.get("location")!, baseUrl).pathname, "/propiedades", route);
     await response.body?.cancel();
   }
+});
+
+test("the anticrético sector has its own page", options, async () => {
+  const response = await request("/anticretico");
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Anticrético/);
 });
 
 test("hidden listing details and social images are not public", options, async () => {
@@ -35,7 +41,7 @@ test("sitemap contains rentals, not agency or sale listings", options, async () 
   assert.equal(response.status, 200);
   const xml = await response.text();
   assert.match(xml, /\/alquiler\//);
-  assert.doesNotMatch(xml, /\/inmobiliarias|\/venta\/|\/compra\/|\/anticretico\/|casa-en-venta-zona-sur-santos-dumont/);
+  assert.doesNotMatch(xml, /\/inmobiliarias|\/venta\/|\/compra\/|casa-en-venta-zona-sur-santos-dumont/);
 });
 
 test("publication requires a real session before accepting any payload", options, async () => {

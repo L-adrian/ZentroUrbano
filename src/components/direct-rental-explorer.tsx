@@ -19,6 +19,7 @@ import {
   TrendingDown,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useCurrencyPreference } from "@/components/currency-preference";
@@ -85,6 +86,9 @@ type DirectRentalExplorerProps = {
   initialView?: ResultsView;
   // "map" (/mapa): on desktop the map takes most of the width.
   layout?: "list" | "map";
+  // "Anticrético": the /anticretico sector. Same catalog, with the lump sum instead of the monthly
+  // rent and without the rental-only filters (locales, guarantee, cost to move in).
+  operation?: "Alquiler" | "Anticrético";
 };
 
 // "split" shows the list beside the map on wide screens (on phones it behaves like "list").
@@ -110,7 +114,10 @@ export function DirectRentalExplorer({
   initialFilters = noDefaults,
   initialView = "split",
   layout = "list",
+  operation = "Alquiler",
 }: DirectRentalExplorerProps) {
+  const isAnticretico = operation === "Anticrético";
+  const noun = isAnticretico ? { one: "anticrético", many: "anticréticos" } : { one: "alquiler", many: "alquileres" };
   const searchParams = useSearchParams();
   const pathname = usePathname();
   // Filters live in the URL, so going back from a listing or opening a shared link restores them.
@@ -240,8 +247,9 @@ export function DirectRentalExplorer({
   const alertParams = useMemo(() => {
     const params = new URLSearchParams(serializedFilters);
     if (!params.has("currency")) params.set("currency", displayCurrency);
+    if (isAnticretico) params.set("operacion", "anticretico");
     return params.toString();
-  }, [serializedFilters, displayCurrency]);
+  }, [serializedFilters, displayCurrency, isAnticretico]);
   // The link carries the department, so it opens with the same listings for whoever receives it.
   const departmentSlug = useSyncExternalStore(subscribeDepartment, readDepartmentCookie, () => null);
   const shareParams = new URLSearchParams(serializedFilters);
@@ -424,12 +432,12 @@ export function DirectRentalExplorer({
   })();
 
   const alertMessage = searchSummary
-    ? `Hola, busco alquiler en Zentro Urbano y todavía no encuentro lo que necesito: ${searchSummary}. ¿Me avisan si aparece uno así? ${shareUrl}`
-    : "Hola, busco alquiler en Zentro Urbano. ¿Me avisan cuando haya nuevos alquileres?";
+    ? `Hola, busco ${noun.one} en Zentro Urbano y todavía no encuentro lo que necesito: ${searchSummary}. ¿Me avisan si aparece uno así? ${shareUrl}`
+    : `Hola, busco ${noun.one} en Zentro Urbano. ¿Me avisan cuando haya nuevos ${noun.many}?`;
 
   const countLabel = isBusinessSearch
     ? `${results.length} ${results.length === 1 ? "local" : "locales"}`
-    : `${results.length} ${results.length === 1 ? "alquiler" : "alquileres"}`;
+    : `${results.length} ${results.length === 1 ? noun.one : noun.many}`;
   const subline =
     pendingMatches.length > 0
       ? onlyPetsPending
@@ -470,6 +478,7 @@ export function DirectRentalExplorer({
                   onChange={(checked) => toggleType(option, checked)}
                 />
               ))}
+              {isAnticretico ? null : <>
               <p className="catalog-check-group">Para tu negocio</p>
               <FilterCheckbox
                 label="Local o tienda"
@@ -478,6 +487,7 @@ export function DirectRentalExplorer({
                 checked={selectedTypes.includes("Local")}
                 onChange={(checked) => toggleType("Local", checked)}
               />
+              </>}
             </FilterGroup>
 
             <FilterGroup title="Zonas">
@@ -544,10 +554,10 @@ export function DirectRentalExplorer({
 
             </>}
 
-            <FilterGroup title="Precio por mes">
+            <FilterGroup title={isAnticretico ? "Monto del anticrético" : "Precio por mes"}>
               <div className="catalog-filter-pair">
                 <label className="block min-w-0">
-                  <span className="sr-only">Precio mínimo por mes</span>
+                  <span className="sr-only">{isAnticretico ? "Monto mínimo" : "Precio mínimo por mes"}</span>
                   <input
                     value={filters.minPrice}
                     onChange={(event) => updateFilter("minPrice", event.target.value)}
@@ -560,7 +570,7 @@ export function DirectRentalExplorer({
                   />
                 </label>
                 <label className="block min-w-0">
-                  <span className="sr-only">Precio máximo por mes</span>
+                  <span className="sr-only">{isAnticretico ? "Monto máximo" : "Precio máximo por mes"}</span>
                   <input
                     value={filters.maxPrice}
                     onChange={(event) => updateFilter("maxPrice", event.target.value)}
@@ -574,7 +584,9 @@ export function DirectRentalExplorer({
                 </label>
               </div>
               <div className="catalog-price-presets" aria-label="Presupuestos rápidos">
-                {(priceCurrency === "USD" ? [200, 350, 600, 900] : [1500, 2500, 4000, 6000]).map((amount) => {
+                {(isAnticretico
+                  ? (priceCurrency === "USD" ? [10000, 20000, 30000, 50000] : [100000, 200000, 300000, 500000])
+                  : (priceCurrency === "USD" ? [200, 350, 600, 900] : [1500, 2500, 4000, 6000])).map((amount) => {
                   const selected = !filters.minPrice.trim() && priceBounds.max?.amount === amount && priceBounds.max.currency === priceCurrency;
                   return (
                     <button
@@ -591,6 +603,7 @@ export function DirectRentalExplorer({
                   );
                 })}
               </div>
+              {isAnticretico ? null : <>
               <FilterCheckbox
                 label="Incluir expensas en el presupuesto"
                 icon={<Receipt />}
@@ -603,6 +616,7 @@ export function DirectRentalExplorer({
                 checked={filters.belowZoneAverage}
                 onChange={(checked) => updateFilter("belowZoneAverage", checked)}
               />
+              </>}
             </FilterGroup>
 
             {isBusinessSearch ? null : <FilterGroup title="Comodidades">
@@ -611,7 +625,7 @@ export function DirectRentalExplorer({
               <FilterCheckbox label="Amoblado" icon={<Sofa />} checked={filters.furnished} onChange={(checked) => updateFilter("furnished", checked)} />
             </FilterGroup>}
 
-            <FilterGroup title="Para entrar">
+            {isAnticretico ? null : <FilterGroup title="Para entrar">
               <FilterSelect label="Garantía" value={filters.guarantee} onChange={(value) => updateFilter("guarantee", value as GuaranteeFilter)}>
                 <option value="">Garantía: cualquiera</option>
                 <option value="sin">Sin garantía</option>
@@ -630,7 +644,7 @@ export function DirectRentalExplorer({
                   className="h-11 w-full border border-neutral-300 bg-white px-3 text-sm font-medium outline-none focus:border-[#176b4d]"
                 />
               </label>
-            </FilterGroup>
+            </FilterGroup>}
 
             {knownPlaces.length > 0 ? (
               <FilterGroup title="Cerca de">
@@ -641,10 +655,17 @@ export function DirectRentalExplorer({
               </FilterGroup>
             ) : null}
 
+            {isAnticretico ? (
+              <p className="catalog-advanced-note">
+                El monto se entrega una sola vez y se devuelve completo al terminar el plazo. Antes de pagar, revisa los papeles en Derechos Reales.{" "}
+                <Link href="/guias/anticretico" className="font-semibold underline">Cómo hacer un anticrético seguro</Link>
+              </p>
+            ) : (
             <p className="catalog-advanced-note">
               Lo que el dueño no indicó (garantía, expensas o costo para entrar) sale al final como “pendiente de consulta”.
               El promedio de la zona se calcula solo en zonas con {zoneAverageMinListings} o más anuncios.
             </p>
+            )}
           </div>
 
           <div className="catalog-sidebar-foot">
@@ -655,13 +676,17 @@ export function DirectRentalExplorer({
         </aside>
 
         <div className="catalog-main">
+          <nav className="catalog-operation-switch" aria-label="Forma de entrar">
+            <Link href="/propiedades" aria-current={isAnticretico ? undefined : "page"}>Alquiler</Link>
+            <Link href="/anticretico" aria-current={isAnticretico ? "page" : undefined}>Anticrético <em className="zu-new-badge">Nuevo</em></Link>
+          </nav>
           <label className="catalog-search relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
             <input
               value={filters.query}
               onChange={(event) => updateFilter("query", event.target.value)}
               type="search"
-              aria-label="Buscar alquiler por zona o características"
+              aria-label={`Buscar ${noun.one} por zona o características`}
               aria-describedby={understanding.chips.length || understanding.unused.length ? "search-understood" : undefined}
               placeholder="Zona, avenida o característica"
               className="h-11 w-full border border-neutral-300 bg-white pl-10 pr-3 text-sm font-medium outline-none focus:border-[#176b4d]"
@@ -761,17 +786,25 @@ export function DirectRentalExplorer({
             {activeFilters.length > 0 ? (
               <SearchShareActions
                 url={shareUrl}
-                message={`Mira estos alquileres en Zentro Urbano${searchSummary ? `: ${searchSummary}` : ""}`}
+                message={`Mira estos ${noun.many} en Zentro Urbano${searchSummary ? `: ${searchSummary}` : ""}`}
               />
             ) : null}
             <SavedListingsLink className="saved-listings-link" />
           </div>
 
-          {unsupportedIntent ? (
+          {unsupportedIntent === "anticretico" && !isAnticretico ? (
             <p className="mb-4 flex gap-2 border border-[#f0d49a] bg-[#fff8e8] p-3 text-sm text-[#5c3b00]" role="note">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                Por ahora Zentro Urbano solo publica alquileres mensuales de casas, departamentos y monoambientes. {unsupportedSearchCopy[unsupportedIntent]}
+                ¿Buscas anticrético? Tiene su propia sección.{" "}
+                <Link href="/anticretico" className="font-semibold underline">Ver anticréticos</Link>
+              </span>
+            </p>
+          ) : unsupportedIntent && unsupportedIntent !== "anticretico" ? (
+            <p className="mb-4 flex gap-2 border border-[#f0d49a] bg-[#fff8e8] p-3 text-sm text-[#5c3b00]" role="note">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Por ahora Zentro Urbano publica alquileres y anticréticos de casas, departamentos y monoambientes. {unsupportedSearchCopy[unsupportedIntent]}
               </span>
             </p>
           ) : null}
@@ -830,7 +863,7 @@ export function DirectRentalExplorer({
                 <div className="border border-neutral-300 bg-neutral-50 p-6 text-center sm:p-8">
                   <Search className="mx-auto h-6 w-6 text-neutral-400" aria-hidden="true" />
                   <h2 className="mt-3 text-lg font-semibold">
-                    {activeFilters.length > 0 ? "No hay alquileres con esta búsqueda" : "Todavía no hay alquileres publicados aquí"}
+                    {activeFilters.length > 0 ? `No hay ${noun.many} con esta búsqueda` : `Todavía no hay ${noun.many} publicados aquí`}
                   </h2>
                   {relaxations.length > 0 ? (
                     <>
@@ -855,7 +888,7 @@ export function DirectRentalExplorer({
                   <div className="mt-4 flex flex-col items-center gap-3">
                     {activeFilters.length > 0 ? (
                       <button type="button" onClick={clearFilters} className="min-h-11 cursor-pointer px-3 text-sm font-semibold text-[#176b4d] hover:underline">
-                        Limpiar todos los filtros ({properties.length} {properties.length === 1 ? "alquiler" : "alquileres"})
+                        Limpiar todos los filtros ({properties.length} {properties.length === 1 ? noun.one : noun.many})
                       </button>
                     ) : null}
                     <SearchAlertButton

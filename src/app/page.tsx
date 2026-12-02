@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, Car, Check, Home, KeyRound, MapPin, PawPrint, SlidersHorizontal, Store } from "lucide-react";
+import { ArrowRight, Building2, Car, Check, Home, KeyRound, Landmark, MapPin, PawPrint, SlidersHorizontal, Store } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HomeRentalSearch } from "@/components/home-rental-search";
@@ -26,6 +26,7 @@ const categories = [
   { label: "Aceptan mascotas", href: "/propiedades?amenity=pets", icon: PawPrint },
   { label: "Con parqueo", href: "/propiedades?amenity=garage", icon: Car },
   { label: "Locales", href: "/propiedades?type=Local", icon: Store, badge: "Nuevo" },
+  { label: "Anticrético", href: "/anticretico", icon: Landmark, badge: "Nuevo" },
 ];
 
 // Only real listings reach this page (example listings are filtered out in getPublishedPropertiesData).

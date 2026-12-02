@@ -10,6 +10,8 @@ import {
   Home,
   ImagePlus,
   Images,
+  KeyRound,
+  Landmark,
   ListChecks,
   Save,
   LoaderCircle,
@@ -29,7 +31,7 @@ import { beforeVisitRows, includedServiceOptions, noServicesValue, parseBeforeVi
 import { advanceRentMonths, getPublicationCosts } from "@/lib/publication-costs";
 import { ZoneSuggestions } from "@/components/zone-suggestions";
 import { bolivia, defaultDepartment, findDepartment } from "@/lib/regions";
-import { businessFeatureChoices, businessKindChoices, isBusinessKind, expensesModes, getPublicationStepErrors, normalizePublicationPhone, petsPolicies, publicationFieldStep, type ExpensesMode, type PetsPolicy, type PublicationFieldErrors } from "@/lib/publication-input";
+import { anticreticoTermChoices, anticreticoTermLabel, businessFeatureChoices, businessKindChoices, isBusinessKind, expensesModes, getPublicationStepErrors, normalizePublicationPhone, petsPolicies, publicationFieldStep, type ExpensesMode, type PetsPolicy, type PublicationFieldErrors } from "@/lib/publication-input";
 import { minUploadPhotos, maxUploadPhotos, maxTotalPhotoBytes } from "@/lib/photo-upload-limits";
 import { maxSelectedPhotoBytes, uploadMaxSide } from "@/lib/photo-resize";
 import { currencyExchangeRateBobPerUsd, maxPropertyExchangeRate, parseCurrencyAmount, parsePropertyExchangeRate } from "@/lib/currency";
@@ -55,6 +57,9 @@ const steps = ["Fotos", "Información", "Precio", "Confirmación"] as const;
 const stepIcons = [Images, Home, CircleDollarSign, ListChecks];
 
 type PropertyForm = {
+  // "Anticrético": a lump sum the owner returns at the end of the term (homes only, not locales).
+  operation: "Alquiler" | "Anticrético";
+  anticreticoMonths: string;
   ownerName: string;
   phone: string;
   title: string;
@@ -102,6 +107,8 @@ type UploadPhoto = {
 };
 
 const initialForm: PropertyForm = {
+  operation: "Alquiler",
+  anticreticoMonths: "",
   ownerName: "",
   phone: "",
   title: "",
@@ -166,6 +173,7 @@ function restoreForm(saved: Record<string, unknown>, base: PropertyForm): Proper
     restored.businessFeatures = saved.businessFeatures.filter((item): item is string => typeof item === "string" && (businessFeatureChoices as readonly string[]).includes(item));
   }
   if (!["Casa", "Departamento", "Monoambiente", "Local"].includes(restored.type)) restored.type = "Departamento";
+  if (restored.operation !== "Anticrético" || restored.type === "Local") restored.operation = "Alquiler";
   if (!isBusinessKind(restored.businessKind)) restored.businessKind = "";
   if (!["BOB", "USD"].includes(restored.currency)) restored.currency = "BOB";
   // Drafts saved before the pets and expenses questions keep what the owner had answered.
@@ -208,13 +216,13 @@ function sendPublication(body: FormData, key: string, onProgress: (fraction: num
 }
 
 // department: the one the visitor picked in the header, preselected for a new listing.
-export function PublishWizard({ account, prefill, department = defaultDepartment.slug, forOwner }: { account: { id: string; name: string; phone: string }; prefill?: PublishPrefill; department?: string; forOwner?: ForOwner }) {
+export function PublishWizard({ account, prefill, department = defaultDepartment.slug, forOwner, operation = "Alquiler" }: { account: { id: string; name: string; phone: string }; prefill?: PublishPrefill; department?: string; forOwner?: ForOwner; operation?: PropertyForm["operation"] }) {
   // A form opened from Mi cuenta has its own draft, so it never overwrites the regular one.
   const draftKey = `zu-publication-draft-v2:${account.id}${prefill ? `:${prefill.id}` : ""}`;
   const [step, setStep] = useState(0);
   // The furthest step the owner has opened, so they can jump back to it after fixing an earlier one.
   const [furthestStep, setFurthestStep] = useState(0);
-  const [form, setForm] = useState<PropertyForm>(() => ({ ...initialForm, department, ownerName: account.name, phone: account.phone }));
+  const [form, setForm] = useState<PropertyForm>(() => ({ ...initialForm, department, operation, ownerName: account.name, phone: account.phone }));
   const [sessionExpired, setSessionExpired] = useState(false);
   const [photos, setPhotos] = useState<UploadPhoto[]>([]);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -284,6 +292,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
       if (saved && typeof saved === "object") {
         if (typeof saved.requestKey === "string" && /^[a-zA-Z0-9_-]{32,64}$/.test(saved.requestKey)) submissionKey.current = saved.requestKey;
         const restored = restoreForm(saved, initialForm);
+        if (operation === "Anticrético" && restored.type !== "Local") restored.operation = "Anticrético";
         restoredDraft = true;
         startTransition(() => { setForm(restored); setDraftSaved(true); });
       }
@@ -297,7 +306,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
     void restorePhotos(++restoreRun.current);
     const urls = objectUrls.current;
     return () => { mounted.current = false; urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); };
-  }, [draftKey, prefill, account.name, account.phone]);
+  }, [draftKey, prefill, account.name, account.phone, operation]);
 
   useEffect(() => {
     if (!draftReady || status === "success") return;
@@ -508,7 +517,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
     try {
       const payload = {
         details: form,
-        operation: "Alquiler",
+        operation: form.operation,
         propertyType: form.type === "Monoambiente" ? "Departamento" : form.type,
         publisherKind: "owner",
         ownerConfirmed: acceptedTerms,
@@ -759,18 +768,32 @@ function ListingKindChooser({
   updateField: <TKey extends keyof PropertyForm>(key: TKey, value: PropertyForm[TKey]) => void;
 }) {
   const isLocal = form.type === "Local";
+  const isAnticretico = form.operation === "Anticrético";
   return (
+    <>
     <fieldset className="publish-kind">
       <legend>¿Qué vas a publicar?</legend>
       <div className="publish-kind-options">
         <button type="button" aria-pressed={!isLocal} onClick={() => updateField("type", "Departamento")}>
           <Home size={20} aria-hidden="true" /><span><strong>Vivienda</strong><small>Casa, departamento o monoambiente</small></span>
         </button>
-        <button type="button" aria-pressed={isLocal} onClick={() => updateField("type", "Local")}>
+        <button type="button" aria-pressed={isLocal} onClick={() => { updateField("type", "Local"); updateField("operation", "Alquiler"); }}>
           <Store size={20} aria-hidden="true" /><span><strong>Local o tienda <em>Nuevo</em></strong><small>Tienda, oficina, galpón, depósito y más</small></span>
         </button>
       </div>
     </fieldset>
+    {isLocal ? null : <fieldset className="publish-kind">
+      <legend>¿Cómo la ofreces?</legend>
+      <div className="publish-kind-options">
+        <button type="button" aria-pressed={!isAnticretico} onClick={() => updateField("operation", "Alquiler")}>
+          <KeyRound size={20} aria-hidden="true" /><span><strong>Alquiler</strong><small>El inquilino paga cada mes</small></span>
+        </button>
+        <button type="button" aria-pressed={isAnticretico} onClick={() => updateField("operation", "Anticrético")}>
+          <Landmark size={20} aria-hidden="true" /><span><strong>Anticrético <em>Nuevo</em></strong><small>Recibes un monto que devuelves al terminar el plazo</small></span>
+        </button>
+      </div>
+    </fieldset>}
+    </>
   );
 }
 
@@ -1083,13 +1106,16 @@ function PriceStep({
   updateField: <TKey extends keyof PropertyForm>(key: TKey, value: PropertyForm[TKey]) => void;
   errors: PublicationFieldErrors;
 }) {
+  const isAnticretico = form.operation === "Anticrético";
+  const termChoice = anticreticoTermChoices.map(String).includes(form.anticreticoMonths) ? form.anticreticoMonths : form.anticreticoMonths ? "otro" : "";
+  const [customTerm, setCustomTerm] = useState(termChoice === "otro");
   return (
     <section>
-      <StepHeading title="Define el costo real" copy="El inquilino verá el alquiler mensual y cuánto necesita para ingresar." />
+      <StepHeading title={isAnticretico ? "Define el anticrético" : "Define el costo real"} copy={isAnticretico ? "El interesado verá el monto que entrega, el plazo y lo que paga cada mes." : "El inquilino verá el alquiler mensual y cuánto necesita para ingresar."} />
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <Field label="Alquiler mensual" icon={<CircleDollarSign className="h-4 w-4" />}>
-          <input value={form.price} onChange={(event) => updateField("price", event.target.value)} type="text" inputMode="decimal" placeholder="Ej. 3.400" aria-describedby="publication-price-help" className={inputClassName} />
-          <span id="publication-price-help" className="text-xs text-neutral-600">Puedes escribir 3400 o 3.400. Para centavos: 3.400,50.</span>
+        <Field label={isAnticretico ? "Monto del anticrético" : "Alquiler mensual"} icon={<CircleDollarSign className="h-4 w-4" />}>
+          <input value={form.price} onChange={(event) => updateField("price", event.target.value)} type="text" inputMode="decimal" placeholder={isAnticretico ? "Ej. 140.000" : "Ej. 3.400"} aria-describedby="publication-price-help" aria-invalid={Boolean(errors.price)} className={inputClassName} />
+          <span id="publication-price-help" className="text-xs text-neutral-600">{isAnticretico ? "Puedes escribir 140000 o 140.000." : "Puedes escribir 3400 o 3.400. Para centavos: 3.400,50."}</span>
         </Field>
         <Field label="Moneda">
           <select value={form.currency} onChange={(event) => updateField("currency", event.target.value as PropertyForm["currency"])} className={inputClassName}>
@@ -1097,23 +1123,33 @@ function PriceStep({
             <option value="USD">Dólares ($us)</option>
           </select>
         </Field>
+        {isAnticretico ? <Field label="Plazo">
+          <select value={customTerm ? "otro" : termChoice} onChange={(event) => { const value = event.target.value; setCustomTerm(value === "otro"); updateField("anticreticoMonths", value === "otro" ? "" : value); }} required aria-invalid={Boolean(errors.anticreticoMonths)} className={inputClassName}>
+            <option value="">Seleccionar</option>
+            {anticreticoTermChoices.map((months) => <option key={months} value={String(months)}>{anticreticoTermLabel(months)}</option>)}
+            <option value="otro">Otro plazo</option>
+          </select>
+        </Field> : null}
+        {isAnticretico && customTerm ? <Field label="Plazo en meses">
+          <input value={form.anticreticoMonths} onChange={(event) => updateField("anticreticoMonths", event.target.value)} type="number" min="6" max="120" step="1" inputMode="numeric" placeholder="Ej. 18" required aria-invalid={Boolean(errors.anticreticoMonths)} className={inputClassName} />
+        </Field> : null}
         <Field label="Expensas">
           <select value={form.expensesMode} onChange={(event) => updateField("expensesMode", event.target.value as PropertyForm["expensesMode"])} required aria-invalid={Boolean(errors.commonExpenses)} className={inputClassName}>
             <option value="">Seleccionar</option>
-            <option value="included">Incluidas en el alquiler</option>
+            <option value="included">{isAnticretico ? "Las paga el propietario" : "Incluidas en el alquiler"}</option>
             <option value="none">No se cobran</option>
             <option value="separate">Se pagan aparte</option>
           </select>
         </Field>
         {form.expensesMode === "separate" && <Field label="Expensas por mes">
           <input value={form.commonExpenses} onChange={(event) => updateField("commonExpenses", event.target.value)} type="text" inputMode="decimal" required aria-invalid={Boolean(errors.commonExpenses)} aria-describedby="publication-expenses-help" placeholder="Ej. 300" className={inputClassName} />
-          <span id="publication-expenses-help" className="text-xs text-neutral-600">En la misma moneda del alquiler.</span>
+          <span id="publication-expenses-help" className="text-xs text-neutral-600">{isAnticretico ? "En la misma moneda del monto." : "En la misma moneda del alquiler."}</span>
         </Field>}
         {form.currency === "USD" && <Field label="Tipo de cambio (Bs por USD)">
           <input value={form.exchangeRate} onChange={event => updateField("exchangeRate", event.target.value)} type="number" min="0.0001" max={maxPropertyExchangeRate} step="0.0001" inputMode="decimal" required className={inputClassName} />
-          <span className="exchange-rate-note">1 USD = {form.exchangeRate || "..."} Bs para este alquiler.</span>
+          <span className="exchange-rate-note">1 USD = {form.exchangeRate || "..."} Bs para este {isAnticretico ? "anticrético" : "alquiler"}.</span>
         </Field>}
-        <Field label="Garantía">
+        {isAnticretico ? null : <><Field label="Garantía">
           <select value={form.guarantee} onChange={(event) => updateField("guarantee", event.target.value)} className={inputClassName}>
             <option value="">Seleccionar</option>
             <option value="Sin garantía">Sin garantía</option>
@@ -1125,7 +1161,7 @@ function PriceStep({
         {form.guarantee === "Otro monto" && <Field label="Monto de la garantía"><input type="text" inputMode="decimal" value={form.guaranteeAmount} onChange={event => updateField("guaranteeAmount", event.target.value)} className={inputClassName} /></Field>}
         <div className="border-y border-neutral-200 py-4 sm:col-span-2">
           <BeforeVisitFields value={form} onChange={(field, next) => updateField(field, next as PropertyForm[typeof field])} idPrefix="publication" inputClassName={inputClassName} />
-        </div>
+        </div></>}
         <Field label="Nombre del propietario" icon={<ShieldCheck className="h-4 w-4" />}>
           <input value={form.ownerName} onChange={(event) => updateField("ownerName", event.target.value)} autoComplete="name" placeholder="Nombre completo" className={inputClassName} />
         </Field>
@@ -1206,11 +1242,14 @@ function ConfirmationStep({
 
       <ReviewSection title="Precio y contacto" onEdit={() => onEdit(2)}>
         <dl className="review-summary">
-          <SummaryRow label="Contrato" value="Alquiler directo con el propietario" />
-          <SummaryRow label="Alquiler" value={form.price ? `${symbol} ${form.price}/mes` : "Sin precio"} />
+          <SummaryRow label="Contrato" value={form.operation === "Anticrético" ? "Anticrético directo con el propietario" : "Alquiler directo con el propietario"} />
+          {form.operation === "Anticrético" ? <>
+            <SummaryRow label="Monto" value={form.price ? `${symbol} ${form.price}` : "Sin monto"} />
+            <SummaryRow label="Plazo" value={anticreticoTermLabel(Number(form.anticreticoMonths) || null)} />
+          </> : <SummaryRow label="Alquiler" value={form.price ? `${symbol} ${form.price}/mes` : "Sin precio"} />}
           {form.currency === "USD" && <SummaryRow label="Tipo de cambio" value={`1 USD = ${form.exchangeRate} Bs`} />}
           <SummaryRow label="Expensas" value={form.expensesMode === "separate" ? `${symbol} ${form.commonExpenses}/mes` : expensesLabels[form.expensesMode]} />
-          <SummaryRow label="Garantía" value={form.guarantee === "Otro monto" ? `${symbol} ${form.guaranteeAmount}` : form.guarantee || "No indicada"} />
+          {form.operation === "Anticrético" ? null : <SummaryRow label="Garantía" value={form.guarantee === "Otro monto" ? `${symbol} ${form.guaranteeAmount}` : form.guarantee || "No indicada"} />}
           {beforeVisit.map((row) => <SummaryRow key={row.label} label={row.label} value={row.value ?? "Sin indicar"} />)}
           <SummaryRow label="Propietario" value={form.ownerName || "Sin nombre"} />
           <SummaryRow label="WhatsApp" value={form.phone || "Sin WhatsApp"} />
@@ -1225,8 +1264,8 @@ function ConfirmationStep({
         <input type="checkbox" checked={acceptedTerms} onChange={(event) => onAcceptedTermsChange(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#176b4d]" />
         <span className="text-sm leading-6 text-neutral-700">
           {forOwner
-            ? "Confirmo que el dueño me pidió publicar su vivienda, que el contrato de alquiler será directo con el dueño y que nadie cobra comisión. La información es correcta."
-            : "Confirmo que soy propietario, que el contrato de alquiler será directo conmigo y que no cobro comisión de intermediación. La información es correcta."}
+            ? `Confirmo que el dueño me pidió publicar su vivienda, que el contrato de ${form.operation === "Anticrético" ? "anticrético" : "alquiler"} será directo con el dueño y que nadie cobra comisión. La información es correcta.`
+            : `Confirmo que soy propietario, que el contrato de ${form.operation === "Anticrético" ? "anticrético" : "alquiler"} será directo conmigo y que no cobro comisión de intermediación. La información es correcta.`}
         </span>
       </label>
     </section>
@@ -1430,8 +1469,10 @@ function calculateQuality(form: PropertyForm, photos: UploadPhoto[]) {
       : { complete: Number(form.bedrooms) > 0 && Number(form.bathrooms) > 0, points: 8, missing: "Indicar dormitorios y baños" },
     { complete: Number(form.area) > 0, points: 5, missing: "Agregar superficie" },
     { complete: form.description.trim().length >= 60, points: 7, missing: "Describir distribución y servicios" },
-    { complete: (parseCurrencyAmount(form.price) ?? 0) > 0, points: 10, missing: "Indicar precio mensual" },
-    { complete: Boolean(form.guarantee), points: 5, missing: "Indicar garantía" },
+    { complete: (parseCurrencyAmount(form.price) ?? 0) > 0, points: 10, missing: form.operation === "Anticrético" ? "Indicar el monto del anticrético" : "Indicar precio mensual" },
+    form.operation === "Anticrético"
+      ? { complete: Number(form.anticreticoMonths) >= 6, points: 5, missing: "Indicar el plazo del anticrético" }
+      : { complete: Boolean(form.guarantee), points: 5, missing: "Indicar garantía" },
     { complete: Boolean(form.ownerName.trim() && normalizePublicationPhone(form.phone)), points: 5, missing: "Completar propietario y WhatsApp" },
   ];
 
@@ -1485,10 +1526,12 @@ function buildSubmissionText(form: PropertyForm, photos: UploadPhoto[]) {
     `Patio o balcón: ${form.patio ? "Sí" : "No"}`,
     `Churrasquera: ${form.grill ? "Sí" : "No"}`,
     `Ascensor: ${form.elevator ? "Sí" : "No"}`,
+    `Operación: ${form.operation}`,
+    ...(form.operation === "Anticrético" ? [`Plazo del anticrético: ${anticreticoTermLabel(Number(form.anticreticoMonths) || null)}`] : []),
     `Precio: ${form.currency} ${form.price}`,
     ...(form.currency === "USD" ? [`Tipo de cambio del propietario: 1 USD = ${form.exchangeRate} Bs`] : []),
     `Expensas: ${form.expensesMode === "separate" ? `${form.currency} ${form.commonExpenses} por mes` : expensesLabels[form.expensesMode]}`,
-    `Garantía: ${form.guarantee === "Otro monto" ? `${form.currency} ${form.guaranteeAmount}` : form.guarantee}`,
+    ...(form.operation === "Anticrético" ? [] : [`Garantía: ${form.guarantee === "Otro monto" ? `${form.currency} ${form.guaranteeAmount}` : form.guarantee}`]),
     ...beforeVisit.map((row) => `${row.label}: ${row.value ?? "sin indicar"}`),
     `Descripción: ${form.description}`,
     `Fotos seleccionadas: ${photos.map((photo) => `${photo.file.name} [${photo.category || "sin clasificar"}]`).join(", ") || "Ninguna"}`,
@@ -1503,6 +1546,13 @@ function createUploadId(file: File) {
 }
 
 function CostSummary({ form }: { form: PropertyForm }) {
+  if (form.operation === "Anticrético") {
+    const amountValue = parseCurrencyAmount(form.price);
+    const expenses = form.expensesMode === "separate" ? parseCurrencyAmount(form.commonExpenses) : 0;
+    const symbol = form.currency === "BOB" ? "Bs" : "$us";
+    const format = (value: number | null) => value === null || value === undefined ? "Por definir" : `${symbol} ${value.toLocaleString("es-BO")}`;
+    return <div className="monthly-summary" aria-live="polite"><div><span>Entrega única, se devuelve al final ({anticreticoTermLabel(Number(form.anticreticoMonths) || null).toLocaleLowerCase("es")})</span><strong>{format(amountValue)}</strong></div><div><span>Cada mes paga</span><strong>{form.expensesMode === "separate" ? `${format(expenses)} de expensas` : form.expensesMode ? "Solo sus servicios" : "Por definir"}</strong></div><div><span>Comisión de intermediación</span><strong>Sin comisión</strong></div></div>;
+  }
   const costs = getPublicationCosts({ ...form, commonExpenses: form.expensesMode === "separate" ? form.commonExpenses : "0" });
   const months = advanceRentMonths(form.advanceMonths);
   const format = (value: number | null) => value === null ? "Por definir" : `${form.currency === "BOB" ? "Bs" : "$us"} ${value.toLocaleString("es-BO")}`;

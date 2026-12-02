@@ -19,6 +19,31 @@ export function getDirectRentals(properties: Property[]) {
   return properties.filter(isDirectRental);
 }
 
+// Anticrético (2026-12): homes the owner offers for a lump sum returned at the end of the term.
+// They are their own sector (/anticretico), so the rental catalog, home page and map keep showing
+// only "Alquiler" through getDirectRentals. Locales are not offered in anticrético for now.
+export function isDirectAnticretico(property: Property) {
+  return (
+    property.operation === "Anticrético" &&
+    property.publisher.kind === "owner" &&
+    isRentalPropertyType(property.type) &&
+    property.type !== "Local"
+  );
+}
+
+export function getDirectAnticreticos(properties: Property[]) {
+  return properties.filter(isDirectAnticretico);
+}
+
+// Every owner-direct listing Zentro shows publicly: rentals and anticréticos.
+export function isDirectListing(property: Property) {
+  return isDirectRental(property) || isDirectAnticretico(property);
+}
+
+export function getDirectListings(properties: Property[]) {
+  return properties.filter(isDirectListing);
+}
+
 export function getRentalZones(properties: Property[]) {
   return Array.from(new Set(properties.map((property) => property.zone)))
     .filter(Boolean)

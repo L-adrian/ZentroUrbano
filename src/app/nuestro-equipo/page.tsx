@@ -6,7 +6,7 @@ import { TeamAvatar } from "@/components/team-avatar";
 import { getPublishedPropertiesData } from "@/lib/property-data";
 import { getSelectedDepartment } from "@/lib/region-server";
 import { bolivia } from "@/lib/regions";
-import { getDirectRentals } from "@/lib/rentals";
+import { getDirectListings } from "@/lib/rentals";
 import { buildSeoMetadata } from "@/lib/seo";
 import { listTeam } from "@/lib/team";
 import { teamRoleDescriptions, teamRoleLabels, teamRoles } from "@/lib/team-roles";
@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 // visitor chose, and the homes they work on.
 export default async function TeamPage() {
   const [team, properties, department] = await Promise.all([listTeam(true).catch(() => null), getPublishedPropertiesData(), getSelectedDepartment()]);
-  const homes = new Map(getDirectRentals(properties).map((property) => [property.slug, property]));
+  const homes = new Map(getDirectListings(properties).map((property) => [property.slug, property]));
   const members = (team?.members ?? []).filter((member) => member.department === department.slug);
 
   return (

@@ -7,7 +7,7 @@ import { SaveHeartButton } from "@/components/save-listing-button";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import { getPropertyContactCopy, isExternalContactUrl, whatsappContactPath, type WhatsappContactSource } from "@/lib/property-contact";
 import type { Property } from "@/lib/properties";
-import { getAvailabilityState, getEntryCost, getListingHighlights } from "@/lib/listing-summary";
+import { getAnticreticoSummary, getAvailabilityState, getEntryCost, getListingHighlights } from "@/lib/listing-summary";
 
 type PropertyCardProps = {
   property: Property;
@@ -34,6 +34,7 @@ export function PropertyCard({ property, compact = false, eagerImage = false, pe
   const availability = getAvailabilityState(property);
   const highlights = getListingHighlights(property, compact ? 2 : 3);
   const entry = getEntryCost(property);
+  const anticretico = getAnticreticoSummary(property);
   const featured = property.listingPlan === "featured";
   // Featured cards show three more photos under the cover; the last one says how many remain.
   const thumbs = featured && !compact ? property.images.slice(1, 4) : [];
@@ -59,7 +60,7 @@ export function PropertyCard({ property, compact = false, eagerImage = false, pe
       <div className="rental-card-facts">{facts.map(({ icon: Icon, label }) => <span key={label}><Icon size={15} strokeWidth={1.6} />{label}</span>)}</div>
       {highlights.length > 0 || pending.length > 0 ? <ul className="rental-card-tags" aria-label="Destacados">{highlights.map(tag => <li key={tag}>{tag}</li>)}{pending.map(label => <li key={label} className="is-unknown">{label}</li>)}</ul> : null}
       <div className="rental-card-bottom">
-        <div className="rental-card-pricing"><PriceDisplay property={price} className="rental-card-price" /><span className={`rental-entry-label${entry ? "" : " is-pending"}`}>Para entrar: {entry ? <><PriceDisplay property={{ ...price, price: entry.total }} showPeriod={false} showExchangeRate={false} />{entry.expensesPending ? " + expensas" : ""}</> : <span>a consultar</span>}</span></div>
+        <div className="rental-card-pricing"><PriceDisplay property={price} className="rental-card-price" />{anticretico ? <span className="rental-entry-label is-anticretico">{anticretico.label}, se devuelve al final</span> : <span className={`rental-entry-label${entry ? "" : " is-pending"}`}>Para entrar: {entry ? <><PriceDisplay property={{ ...price, price: entry.total }} showPeriod={false} showExchangeRate={false} />{entry.expensesPending ? " + expensas" : ""}</> : <span>a consultar</span>}</span>}</div>
         <a href={whatsappContactPath(property.slug, contactSource)} target="_blank" rel="noreferrer" className={`rental-card-contact${external ? " is-external" : ""}`} aria-label={`${contact.label}: ${property.title}`} title={contact.title}>{external ? <ExternalLink size={17} aria-hidden="true" /> : <WhatsAppIcon width={18} height={18} />}<span>{contact.shortLabel}</span></a>
       </div>
       <p className="rental-owner-label"><UserRound size={13} />Propietario directo{property.publicViews ? <span className="rental-views" title="Personas que abrieron este anuncio"><Eye size={13} />{property.publicViews} {property.publicViews === 1 ? "persona la vio" : "personas la vieron"}</span> : null}</p>

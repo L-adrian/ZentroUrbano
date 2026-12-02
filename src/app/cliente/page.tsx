@@ -7,7 +7,7 @@ import { ClientDashboard } from "@/components/client-dashboard";
 import { getCurrentAccount, getCurrentDashboardAccount, getCurrentLogin } from "@/lib/mysql-auth";
 import { getPublishedPropertiesData } from "@/lib/property-data";
 import { findDepartment } from "@/lib/regions";
-import { getDirectRentals } from "@/lib/rentals";
+import { getDirectListings } from "@/lib/rentals";
 import { getTeamMemberByAccount } from "@/lib/team";
 import { teamRoleLabels } from "@/lib/team-roles";
 import { visitWhenLabel } from "@/lib/visit-slots";
@@ -86,7 +86,7 @@ async function aliadoPanel(accountId: string, name: string, roleLabel: string): 
   const hasPassword = Boolean(login && login.account_id === accountId && Number(login.has_password));
   if (!team) return { name, roleLabel, hasPassword, member: null, homes: [], visits: [], reports: null, panel: null, loaded: null };
   const { member, assignments } = team;
-  const properties = new Map(getDirectRentals(await getPublishedPropertiesData()).map((property) => [property.slug, property]));
+  const properties = new Map(getDirectListings(await getPublishedPropertiesData()).map((property) => [property.slug, property]));
   // The log of this month and the previous one (the last 7 days can cross a month); null while
   // 012_aliado_reports is missing.
   const today = boliviaToday();

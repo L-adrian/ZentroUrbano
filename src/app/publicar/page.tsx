@@ -18,7 +18,7 @@ export const metadata: Metadata = buildSeoMetadata({
   noIndex: true,
 });
 
-type PublishSearch = { corregir?: string | string[]; parecida?: string | string[] };
+type PublishSearch = { corregir?: string | string[]; parecida?: string | string[]; operacion?: string | string[] };
 
 export default async function PublishPage({ searchParams }: { searchParams: Promise<PublishSearch> }) {
   const query = await searchParams;
@@ -26,7 +26,8 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
   if (!account) {
     // Coming back after signing in keeps "Corregir y reenviar" or "Publicar otra unidad parecida".
     const back = typeof query.corregir === "string" ? `/publicar?corregir=${encodeURIComponent(query.corregir)}`
-      : typeof query.parecida === "string" ? `/publicar?parecida=${encodeURIComponent(query.parecida)}` : "";
+      : typeof query.parecida === "string" ? `/publicar?parecida=${encodeURIComponent(query.parecida)}`
+      : query.operacion === "anticretico" ? "/publicar?operacion=anticretico" : "";
     redirect(back ? `/login?next=${encodeURIComponent(back)}` : "/login?next=%2Fpublicar&mode=signup");
   }
   // An aliado publishes for an owner from their own page, which also creates the owner's account.
@@ -47,7 +48,7 @@ export default async function PublishPage({ searchParams }: { searchParams: Prom
         <div className="publication-account-bar"><span>Publicando como <strong>{account.display_name}</strong></span><SupportWhatsAppButton /></div>
         <Link href="/requisitos" target="_blank" rel="noopener noreferrer" className="zu-button zu-button-secondary mb-5"><ClipboardCheck size={16} aria-hidden="true" />Qué necesito para publicar</Link>
         {problem ? <p role="status" className="publish-draft-notice mb-5"><span>{problem}</span></p> : null}
-        <PublishWizard key={`${account.id}:${prefill?.id ?? ""}`} account={{ id: account.id, name: account.display_name, phone: account.phone ?? "" }} prefill={prefill} department={department.slug} />
+        <PublishWizard key={`${account.id}:${prefill?.id ?? ""}`} account={{ id: account.id, name: account.display_name, phone: account.phone ?? "" }} prefill={prefill} department={department.slug} operation={query.operacion === "anticretico" ? "Anticrético" : "Alquiler"} />
         <OwnerServicesNote className="mt-8 max-w-2xl rounded-[10px]" />
       </div>
     </main>

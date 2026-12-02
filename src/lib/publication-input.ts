@@ -10,7 +10,27 @@ export type PetsPolicy = (typeof petsPolicies)[number];
 export const expensesModes = ["included", "none", "separate", "consult"] as const;
 export type ExpensesMode = (typeof expensesModes)[number];
 
+// How the owner offers the home. Absent means "Alquiler" (every request sent before 2026-12).
+export const publicationOperations = ["Alquiler", "Anticrético"] as const;
+export type PublicationOperation = (typeof publicationOperations)[number];
+// Anticrético terms the form offers, in months. "Otro" lets the owner type any 6 to 120.
+export const anticreticoTermChoices = [12, 24, 36] as const;
+
+export function publicationOperation(details: { operation?: string } | null | undefined): PublicationOperation {
+  return details?.operation === "Anticrético" ? "Anticrético" : "Alquiler";
+}
+
+export function anticreticoTermLabel(months: number | null | undefined) {
+  if (!months) return "Plazo a consultar";
+  if (months % 12 === 0) return months === 12 ? "1 año" : `${months / 12} años`;
+  return `${months} meses`;
+}
+
 export type PublicationDetails = {
+  // Only set for anticrético; rentals leave it out so older requests stay identical.
+  operation?: "Anticrético";
+  // Anticrético: how long the owner keeps the money before returning it (months).
+  anticreticoMonths?: number;
   petsPolicy?: PetsPolicy;
   expensesMode?: ExpensesMode;
   parkingNote?:string; mediaNote?:string;
@@ -97,7 +117,12 @@ export function validatePublicationDetails(value: unknown): { details: Publicati
   if (!zone) fieldErrors.zone = "Indica la zona (máximo 160 caracteres).";
   if (!address) fieldErrors.address = "Indica una dirección aproximada (máximo 255 caracteres).";
   if (description.length < 30) fieldErrors.description = "La descripción debe tener entre 30 y 10.000 caracteres.";
-  if (!price) fieldErrors.price = "Indica un alquiler mensual mayor a 0 y de hasta 100.000.000.";
+  const isAnticretico=input.operation === "Anticrético";
+  if (input.operation != null && input.operation !== "" && !(publicationOperations as readonly string[]).includes(String(input.operation))) fieldErrors.operation = "Elige si lo ofreces en alquiler o en anticrético.";
+  if (!price) fieldErrors.price = isAnticretico ? "Indica el monto del anticrético, mayor a 0 y de hasta 100.000.000." : "Indica un alquiler mensual mayor a 0 y de hasta 100.000.000.";
+  const anticreticoMonths=isAnticretico ? number("anticreticoMonths",120,true) : null;
+  if (isAnticretico && (anticreticoMonths === null || anticreticoMonths < 6)) fieldErrors.anticreticoMonths = "Indica el plazo del anticrético en meses, entre 6 y 120 (por ejemplo 24 para 2 años).";
+  if (isAnticretico && input.type === "Local") fieldErrors.type = "Por ahora el anticrético es solo para casas, departamentos y monoambientes.";
   if (!validExpensesMode) fieldErrors.commonExpenses = "Elige si las expensas están incluidas, no se cobran o se pagan aparte.";
   else if (expensesMode === "separate" && !commonExpenses) fieldErrors.commonExpenses = "Indica el monto de las expensas por mes (mayor a 0 y hasta 1.000.000).";
   else if (commonExpenses === null) fieldErrors.commonExpenses = "Indica las expensas mensuales. Escribe 0 si están incluidas o no se cobran (máximo 1.000.000).";
@@ -111,8 +136,9 @@ export function validatePublicationDetails(value: unknown): { details: Publicati
   const businessFeatures=isLocal && Array.isArray(input.businessFeatures) ? input.businessFeatures.filter((item):item is string=>typeof item === "string" && (businessFeatureChoices as readonly string[]).includes(item)) : [];
   if (!["BOB","USD"].includes(String(input.currency))) fieldErrors.currency = "Selecciona bolivianos o dólares.";
   if (input.currency === "USD" && exchangeRate === null) fieldErrors.exchangeRate = "Indica un tipo de cambio mayor a 0 y de hasta 1.000 Bs por USD.";
-  if (!["Sin garantía","1 mes de alquiler","2 meses de alquiler","Otro monto","Consultar con el propietario"].includes(guarantee)) fieldErrors.guarantee = "Selecciona la garantía del alquiler.";
-  if (guarantee === "Otro monto" && guaranteeAmount === null) fieldErrors.guaranteeAmount = "Indica el monto de la garantía, entre 0 y 100.000.000.";
+  // An anticrético has no rental guarantee: the lump sum itself is what the owner returns.
+  if (!isAnticretico && !["Sin garantía","1 mes de alquiler","2 meses de alquiler","Otro monto","Consultar con el propietario"].includes(guarantee)) fieldErrors.guarantee = "Selecciona la garantía del alquiler.";
+  if (!isAnticretico && guarantee === "Otro monto" && guaranteeAmount === null) fieldErrors.guaranteeAmount = "Indica el monto de la garantía, entre 0 y 100.000.000.";
   const labels = { bedrooms: "Dormitorios", bathrooms: "Baños", area: "Superficie" };
   for (const key of ["bedrooms","bathrooms","area"] as const) {
     if (input[key] !== "" && input[key] != null && number(key,key === "area" ? 1_000_000 : 100,true) === null) {
@@ -127,18 +153,18 @@ export function validatePublicationDetails(value: unknown): { details: Publicati
   if (flags.some(key=>typeof input[key] !== "boolean")) fieldErrors.details = "Revisa las características de la vivienda en el paso Información.";
   if (Object.keys(fieldErrors).length || price === null || commonExpenses === null || garage === null) return { details: null, fieldErrors };
   const petsPolicy=input.petsPolicy != null ? input.petsPolicy as PetsPolicy : undefined;
-  return {fieldErrors,details:{title,type:input.type as PublicationDetails["type"],zone,...(department ? {department} : {}),address,description,price,currency:input.currency as "BOB"|"USD",exchangeRate,
+  return {fieldErrors,details:{...(isAnticretico && anticreticoMonths ? {operation:"Anticrético" as const,anticreticoMonths} : {}),title,type:input.type as PublicationDetails["type"],zone,...(department ? {department} : {}),address,description,price,currency:input.currency as "BOB"|"USD",exchangeRate,
     ...(petsPolicy ? {petsPolicy} : {}),
     ...(expensesMode ? {expensesMode: expensesMode as ExpensesMode} : {}),
     ...(text("parkingNote",120) ? {parkingNote:text("parkingNote",120)} : {}),
     ...(text("mediaNote",500) ? {mediaNote:text("mediaNote",500)} : {}),
     ...beforeVisit.values,
     ...(isLocal ? {...(businessKind ? {businessKind} : {}),...(frontage ? {frontage} : {}),...(text("businessUse",160) ? {businessUse:text("businessUse",160)} : {}),businessFeatures} : {}),
-    bedrooms:number("bedrooms",100,true),bathrooms:number("bathrooms",100,true),area:number("area",1_000_000,true),garage,commonExpenses,guarantee,guaranteeAmount,
+    bedrooms:number("bedrooms",100,true),bathrooms:number("bathrooms",100,true),area:number("area",1_000_000,true),garage,commonExpenses,guarantee:isAnticretico ? "" : guarantee,guaranteeAmount:isAnticretico ? null : guaranteeAmount,
     pets:petsPolicy ? petsPolicy === "allowed" : input.pets as boolean,furnished:input.furnished as boolean,security:input.security as boolean,pool:input.pool as boolean,patio:input.patio as boolean,grill:input.grill as boolean,elevator:input.elevator as boolean}};
 }
 
-const priceFields = new Set<string>(["price", "currency", "exchangeRate", "commonExpenses", "expensesMode", "guarantee", "guaranteeAmount", "contactName", "whatsapp", ...beforeVisitFields]);
+const priceFields = new Set<string>(["operation", "anticreticoMonths", "price", "currency", "exchangeRate", "commonExpenses", "expensesMode", "guarantee", "guaranteeAmount", "contactName", "whatsapp", ...beforeVisitFields]);
 
 export function publicationFieldStep(field: string): 1 | 2 {
   return priceFields.has(field) ? 2 : 1;
@@ -160,8 +186,15 @@ export function parsePublicationDetails(value: unknown): PublicationDetails | nu
 }
 
 // Entry conditions shown on the listing. Only what the owner answered; nothing is assumed.
-export function publicationRequirements(details: Pick<PublicationDetails, "currency" | "guarantee" | "guaranteeAmount" | "commonExpenses" | "expensesMode">) {
+export function publicationRequirements(details: Pick<PublicationDetails, "currency" | "guarantee" | "guaranteeAmount" | "commonExpenses" | "expensesMode" | "operation" | "anticreticoMonths">) {
   const label = details.currency === "BOB" ? "Bs" : "USD";
+  if (details.operation === "Anticrético") {
+    const expenses = details.expensesMode === "included" ? "Expensas a cargo del propietario"
+      : details.expensesMode === "none" ? "No se cobran expensas"
+      : details.commonExpenses > 0 ? `Expensas: ${label} ${details.commonExpenses} por mes`
+      : "Expensas: pendiente de consulta";
+    return [`Plazo del anticrético: ${anticreticoTermLabel(details.anticreticoMonths)}`, "El monto se devuelve completo al terminar el plazo", expenses, "Sin comisión de intermediación"];
+  }
   const guarantee = details.guarantee === "Sin garantía" ? "Sin garantía"
     : details.guarantee === "1 mes de alquiler" ? "1 mes de garantía"
     : details.guarantee === "2 meses de alquiler" ? "2 meses de garantía"

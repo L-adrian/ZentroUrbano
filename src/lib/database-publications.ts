@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { revalidatePath } from "next/cache";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { queryOne, queryRows, withTransaction } from "@/lib/mysql";
-import { parsePublicationDetails, publicationRequirements, type PublicationDetails } from "@/lib/publication-input";
+import { parsePublicationDetails, publicationOperation, publicationRequirements, type PublicationDetails } from "@/lib/publication-input";
 import type { PublicationRequest } from "@/lib/publication-requests";
 import { parseCurrencyAmount } from "@/lib/currency";
 import { replaceDemoForPublication } from "@/lib/demo-replacements";
@@ -156,13 +156,13 @@ export async function reviewDatabaseRequest(id:string,admin:string,input:Record<
         const bytes=await sharp(photo.original_data).rotate().resize({width:1920,height:1920,fit:"inside",withoutEnlargement:true}).webp({quality:85}).toBuffer();
         await connection.execute("UPDATE publication_photos SET public_data=? WHERE request_id=? AND filename=?",[bytes,id,photo.filename]);
       }
-      slug=`${details.title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100) || "alquiler"}-${id.slice(-12)}`;
+      slug=`${details.title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100) || (publicationOperation(details) === "Anticrético" ? "anticretico" : "alquiler")}-${id.slice(-12)}`;
       const owner=owners[0];
       const profile={name:record.contactName,email:record.accountEmail,phone:record.whatsapp,avatar:owner.avatar_url || "",verified:false};
       const images=photos.map(photo=>`/media/propiedades/${id}/${photo.filename}`);
       const requirements=[...publicationRequirements(details),...(details.type === "Local" && details.businessUse ? [`Rubro permitido: ${details.businessUse}`] : [])];
       const columns=["id","slug","title","type","operation","price","currency","exchange_rate","city","zone","address","bedrooms","bathrooms","garage","area","pets","furnished","security","pool","patio","grill","elevator","short_description","long_description","requirements","images","whatsapp","ideal_for","tags","coordinates","neighborhood_highlights","published","availability_confirmed_at","owner_profile","rental_details"];
-      const values=[`prop_${randomUUID().replaceAll("-","")}`,slug,details.title,details.type === "Casa" ? "Casa" : details.type === "Local" ? "Local" : "Departamento","Alquiler",details.price,details.currency,details.exchangeRate,(findDepartment(details.department) ?? defaultDepartment).city,details.zone,details.address,details.bedrooms ?? 0,details.bathrooms ?? 0,details.garage,details.area ?? 0,details.pets,details.furnished,details.security,details.pool,details.patio,details.grill,details.elevator,details.description.slice(0,240),details.description,JSON.stringify(requirements),JSON.stringify(images),record.whatsapp,"[]",JSON.stringify(details.type === "Monoambiente" ? ["Monoambiente"] : details.type === "Local" ? [...(details.businessFeatures ?? []), ...(details.frontage ? [`Frente ${details.frontage} m`] : [])] : []),JSON.stringify({lat,lng}),"[]",true,new Date(),JSON.stringify(profile),JSON.stringify(details)];
+      const values=[`prop_${randomUUID().replaceAll("-","")}`,slug,details.title,details.type === "Casa" ? "Casa" : details.type === "Local" ? "Local" : "Departamento",publicationOperation(details),details.price,details.currency,details.exchangeRate,(findDepartment(details.department) ?? defaultDepartment).city,details.zone,details.address,details.bedrooms ?? 0,details.bathrooms ?? 0,details.garage,details.area ?? 0,details.pets,details.furnished,details.security,details.pool,details.patio,details.grill,details.elevator,details.description.slice(0,240),details.description,JSON.stringify(requirements),JSON.stringify(images),record.whatsapp,"[]",JSON.stringify(details.type === "Monoambiente" ? ["Monoambiente"] : details.type === "Local" ? [...(details.businessFeatures ?? []), ...(details.frontage ? [`Frente ${details.frontage} m`] : [])] : []),JSON.stringify({lat,lng}),"[]",true,new Date(),JSON.stringify(profile),JSON.stringify(details)];
       await connection.execute(`INSERT INTO properties (${columns.join(",")}) VALUES (${columns.map(()=>"?").join(",")})`,values);
       await connection.execute("INSERT INTO client_account_properties (id,account_id,property_slug,status) VALUES (?,?,?,'active')",[`cap_${randomUUID().replaceAll("-","")}`,record.accountId,slug]);
       await replaceDemoForPublication(connection, slug);

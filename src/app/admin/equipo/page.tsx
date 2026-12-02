@@ -3,7 +3,7 @@ import Link from "next/link";
 import { UsersRound } from "lucide-react";
 import { AdminTeamManager } from "@/components/admin-team-manager";
 import { getPublishedPropertiesData } from "@/lib/property-data";
-import { getDirectRentals } from "@/lib/rentals";
+import { getDirectListings } from "@/lib/rentals";
 import { buildSeoMetadata } from "@/lib/seo";
 import { listTeam } from "@/lib/team";
 import { getVisitSettingsFor, listRecentBookings } from "@/lib/visits";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminTeamPage() {
   const [team, properties, bookings] = await Promise.all([listTeam(false), getPublishedPropertiesData(), listRecentBookings()]);
-  const homes = getDirectRentals(properties).map((property) => ({ slug: property.slug, title: property.title, zone: property.zone, owner: property.agent.name }));
+  const homes = getDirectListings(properties).map((property) => ({ slug: property.slug, title: property.title, zone: property.zone, owner: property.agent.name }));
   const settings = team ? await getVisitSettingsFor(homes.map((home) => home.slug)) : null;
 
   return (
