@@ -100,3 +100,19 @@ test("an owner can publish in any department; older requests stay in Santa Cruz"
   assert.ok(zoneMatches(laPaz, ["Zona Sur"]));
   assert.ok(!zoneMatches({ ...laPaz, zone: "Sopocachi" }, ["Zona Sur"]));
 });
+
+test("anticrético: needs a term of 6 to 120 months, skips the rental guarantee and is homes only", () => {
+  const anticretico = { ...valid, operation: "Anticrético", anticreticoMonths: "24", price: "20000", guarantee: "", guaranteeAmount: "" };
+  const details = parsePublicationDetails(anticretico);
+  assert.ok(details);
+  assert.equal(details.operation, "Anticrético");
+  assert.equal(details.anticreticoMonths, 24);
+  assert.equal(details.guarantee, "");
+  assert.match(publicationRequirements(details)[0], /2 años/);
+  for (const patch of [{ anticreticoMonths: "" }, { anticreticoMonths: "3" }, { anticreticoMonths: "200" }, { type: "Local" }, { operation: "Venta" }]) {
+    assert.equal(parsePublicationDetails({ ...anticretico, ...patch }), null, JSON.stringify(patch));
+  }
+  assert.equal(publicationFieldStep("anticreticoMonths"), 2);
+  // A rental keeps no operation field, so older requests and listings stay identical.
+  assert.equal(parsePublicationDetails(valid)?.operation, undefined);
+});

@@ -9,6 +9,44 @@ export type Guide = {
 
 export const guides: Guide[] = [
   {
+    slug: "anticretico",
+    title: "Cómo hacer un anticrético seguro",
+    description: "Qué revisar antes de entregar dinero en un anticrético en Bolivia: folio real, Derechos Reales, contrato ante notario y devolución.",
+    intro: "En un anticrético entregas un monto grande al dueño y vives en la vivienda sin pagar alquiler. Al terminar el plazo te devuelven todo. Como el dinero vuelve recién al final, revisa los papeles antes de pagar. Esto es orientación general, no asesoría legal: consulta a un abogado.",
+    sections: [
+      {
+        title: "Antes de entregar dinero",
+        items: [
+          "Pide el folio real de la vivienda y revisa en Derechos Reales que esté a nombre de quien te la ofrece.",
+          "Confirma que no tenga hipoteca, embargo ni otro anticrético inscrito.",
+          "Si el dueño está casado, la firma del cónyuge también hace falta.",
+          "Visita la vivienda y conoce al dueño en persona. Nunca pagues por adelantado sin verla.",
+        ],
+      },
+      {
+        title: "El contrato",
+        items: [
+          "Firma ante notario y registra el contrato en Derechos Reales: así queda protegido frente a terceros.",
+          "Escribe el monto exacto, el plazo, quién paga expensas y servicios, y el estado de la vivienda.",
+          "Deja escrito cómo y cuándo te devuelven el dinero al terminar.",
+          "Paga con transferencia o con un comprobante firmado, nunca solo en efectivo sin recibo.",
+        ],
+      },
+      {
+        title: "Durante y al final",
+        items: [
+          "Guarda fotos del estado de la vivienda el día que entras.",
+          "Paga a tiempo los servicios que te tocan y guarda los recibos.",
+          "Al terminar, entrega la vivienda contra la devolución del monto y cancela el registro en Derechos Reales.",
+        ],
+      },
+      {
+        title: "En Zentro Urbano",
+        text: "Los anticréticos los publican sus dueños, sin comisión. Zentro Urbano no recibe ni maneja dinero: todo se acuerda directo con el propietario. Si un anuncio te parece raro, usa el botón Reportar.",
+      },
+    ],
+  },
+  {
     slug: "visita",
     title: "Qué revisar en la visita",
     description: "Lista para revisar agua, luz, humedad, seguridad y el barrio antes de alquilar en Santa Cruz.",

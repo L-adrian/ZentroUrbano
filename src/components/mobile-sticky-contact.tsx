@@ -3,7 +3,7 @@ import { PriceDisplay } from "@/components/currency-preference";
 import { PropertyShareButton } from "@/components/property-share-button";
 import { getPropertyContactCopy, isExternalContactUrl, whatsappContactPath } from "@/lib/property-contact";
 import type { Property } from "@/lib/properties";
-import { getAvailabilityState, getEntryCost } from "@/lib/listing-summary";
+import { getAnticreticoSummary, getAvailabilityState, getEntryCost } from "@/lib/listing-summary";
 
 type MobileStickyContactProps = {
   property: Property;
@@ -26,7 +26,7 @@ export function MobileStickyContact({ property, visitHref = null }: MobileSticky
             className="block truncate text-sm font-semibold text-neutral-950"
           />
           <p className="truncate text-xs font-medium text-neutral-500" suppressHydrationWarning>
-            {entry && entry.total > property.price ? (
+            {getAnticreticoSummary(property) ? getAnticreticoSummary(property)!.label : entry && entry.total > property.price ? (
               <>Para entrar: <PriceDisplay property={{ ...property, price: entry.total }} showPeriod={false} showExchangeRate={false} />{entry.expensesPending ? " + expensas" : ""}</>
             ) : (
               availability.shortLabel

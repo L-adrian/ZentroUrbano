@@ -1,7 +1,7 @@
 import { supportHoursLabel } from "@/lib/property-reports";
 
 export const rentalFaq = [
-  { question: "¿Qué viviendas puedo encontrar?", answer: "Casas, departamentos y monoambientes en alquiler directo con su propietario. No publicamos ventas, anticréticos ni anuncios de inmobiliarias en este catálogo." },
+  { question: "¿Qué viviendas puedo encontrar?", answer: "Casas, departamentos y monoambientes en alquiler o en anticrético, directo con su propietario, y locales en alquiler. No publicamos ventas ni anuncios de inmobiliarias." },
   { question: "¿Necesito una cuenta para buscar?", answer: "No. Puedes explorar viviendas, ver sus fotos y contactar al propietario sin registrarte. Para enviar tu propia vivienda a revisión, sí necesitas una cuenta." },
   { question: "¿Cómo publico mi alquiler?", answer: "Primero crea una cuenta con tu correo o inicia sesión, también puedes usar Google. Después añade fotos, información de la vivienda, precio y condiciones. Al confirmar, recibimos una solicitud vinculada a tu cuenta." },
   { question: "¿Mi vivienda se publica al terminar los pasos?", answer: "No de inmediato. Una persona del equipo revisa las fotos, el precio y los datos antes de publicarla, y puede pedirte aclaraciones. Por ahora no verificamos la identidad del propietario. Puedes ver el estado de tu solicitud en Mi cuenta. El envío no garantiza su aprobación ni un plazo de publicación." },

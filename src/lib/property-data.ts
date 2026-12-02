@@ -9,7 +9,7 @@ import {
   getCuratedRentalBySlug,
 } from "@/lib/curated-rentals";
 import { hasDatabaseConfig, queryOne, queryRows } from "@/lib/mysql";
-import { isDirectRental } from "@/lib/rentals";
+import { isDirectListing } from "@/lib/rentals";
 import { getPropertyPriceInCurrency, parsePropertyExchangeRate } from "@/lib/currency";
 import { getPublicViewCounts, getUnavailableReportTimes } from "@/lib/property-audience";
 import { countReportsSince } from "@/lib/property-reports";
@@ -61,7 +61,7 @@ export type PropertyRow = {
 // Example listings were retired from every public page (2026-10-03). Their rows and code stay
 // untouched; they are only filtered out here.
 function isPublicListing(property: Property) {
-  return !property.isSeeded && isDirectRental(property);
+  return !property.isSeeded && isDirectListing(property);
 }
 
 export async function getPublishedPropertiesData() {

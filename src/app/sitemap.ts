@@ -7,7 +7,7 @@ import {
   getOperationSeoRoutes,
 } from "@/lib/seo-routes";
 import { absoluteUrl } from "@/lib/site";
-import { getDirectRentals } from "@/lib/rentals";
+import { getDirectListings } from "@/lib/rentals";
 import { guides } from "@/lib/guides";
 import { servicePackages, services } from "@/lib/services";
 
@@ -41,11 +41,14 @@ const staticRoutes = [
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   // Demo listings ("Ficha de prueba") are noindex and stay out of the sitemap and zone routes.
-  const publishedProperties = getDirectRentals(await getPublishedPropertiesData()).filter(
+  const publishedProperties = getDirectListings(await getPublishedPropertiesData()).filter(
     (property) => !property.isSeeded,
   );
+  // The anticrético sector is offered to Google once it has a real listing.
+  const hasAnticreticos = publishedProperties.some((property) => property.operation === "Anticrético");
 
   return [
+    ...(hasAnticreticos ? [{ url: absoluteUrl("/anticretico"), lastModified: now, changeFrequency: "daily" as const, priority: 0.9 }] : []),
     ...staticRoutes.map((route) => ({
       url: absoluteUrl(route),
       lastModified: now,

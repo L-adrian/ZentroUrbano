@@ -52,13 +52,15 @@ export async function POST(request: NextRequest) {
   }
 
   if (
-    payload.operation !== "Alquiler" ||
+    // Owner-direct only, in alquiler or anticrético; the operation must match the form's details.
+    !(payload.operation === "Alquiler" || payload.operation === "Anticrético") ||
+    (payload.details && typeof payload.details === "object" && (payload.details as { operation?: unknown }).operation === "Anticrético") !== (payload.operation === "Anticrético") ||
     payload.publisherKind !== "owner" ||
     payload.ownerConfirmed !== true ||
     !isRentalPropertyType(payload.propertyType)
   ) {
     return NextResponse.json(
-      { ok: false, message: "Solo aceptamos viviendas en alquiler directo con el propietario, sin comisión de intermediación." },
+      { ok: false, message: "Solo aceptamos viviendas en alquiler o anticrético directo con el propietario, sin comisión de intermediación." },
       { status: 400 },
     );
   }
@@ -185,7 +187,7 @@ export async function POST(request: NextRequest) {
     status: "pending_review",
     accountId: account.id,
     accountEmail: account.email,
-    operation: "Alquiler",
+    operation: payload.operation === "Anticrético" ? "Anticrético" : "Alquiler",
     propertyType: payload.propertyType,
     price: typeof payload.price === "number" && Number.isFinite(payload.price) ? payload.price : null,
     currency,

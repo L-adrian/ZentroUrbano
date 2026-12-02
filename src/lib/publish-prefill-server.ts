@@ -11,7 +11,7 @@ import {
   validPhotoCategory,
   type PublishPrefill,
 } from "@/lib/publish-prefill";
-import { isDirectRental } from "@/lib/rentals";
+import { isDirectListing } from "@/lib/rentals";
 
 const slugPattern = /^[a-z0-9-]{1,140}$/;
 
@@ -53,7 +53,7 @@ export async function loadPublishPrefill(
     if (!owner || owner.id !== accountId) return { problem: "No encontramos ese anuncio en tu cuenta. Puedes completar el formulario desde cero." };
     const row = await queryOne<PropertyRow>("select * from properties where slug = :slug limit 1", { slug: similar });
     const property = row ? mapPropertyRow(row) : null;
-    if (!property || !isDirectRental(property)) return { problem: "No encontramos ese anuncio en tu cuenta. Puedes completar el formulario desde cero." };
+    if (!property || !isDirectListing(property)) return { problem: "No encontramos ese anuncio en tu cuenta. Puedes completar el formulario desde cero." };
     return {
       prefill: {
         id: `parecida-${property.slug}`,
