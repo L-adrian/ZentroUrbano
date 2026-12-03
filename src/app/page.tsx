@@ -7,7 +7,7 @@ import { PixelNeighborhood } from "@/components/pixel-neighborhood";
 import { RecentlyViewed } from "@/components/recently-viewed";
 import { SupportWhatsAppButton } from "@/components/support-whatsapp-button";
 import { getPublishedPropertiesData } from "@/lib/property-data";
-import { getDirectRentals, getRentalZones, toRentalSummaries } from "@/lib/rentals";
+import { getDirectAnticreticos, getDirectRentals, getRentalZones, toRentalSummaries } from "@/lib/rentals";
 import { inSelectedDepartment } from "@/lib/region-server";
 import { buildSeoMetadata } from "@/lib/seo";
 
@@ -33,9 +33,17 @@ const categories = [
 const homeListingLimit = 8;
 
 export default async function HomePage() {
-  const { department, properties: allRentals } = await inSelectedDepartment(getDirectRentals(await getPublishedPropertiesData()));
+  const published = await getPublishedPropertiesData();
+  const { department, properties: allRentals } = await inSelectedDepartment(getDirectRentals(published));
   // Locales live in their own sector (the "Locales" category), not in the homes list.
   const rentals = allRentals.filter((property) => property.type !== "Local");
+  const { properties: featuredAnticreticos } = await inSelectedDepartment(getDirectAnticreticos(published).filter((property) => property.listingPlan === "featured"));
+  // A short showcase: featured listings first (anticréticos included), then the most viewed.
+  const showcase = [...rentals, ...featuredAnticreticos]
+    .map((property, index) => ({ property, index }))
+    .sort((a, b) => Number(b.property.listingPlan === "featured") - Number(a.property.listingPlan === "featured") || (b.property.publicViews ?? 0) - (a.property.publicViews ?? 0) || a.index - b.index)
+    .map(({ property }) => property)
+    .slice(0, homeListingLimit);
   return <main id="contenido" className="home-page">
     <section className="rental-heading home-hero">
       <div className="zu-container">
@@ -58,10 +66,10 @@ export default async function HomePage() {
       {rentals.length > 0 && <>
         <nav className="rental-categories" aria-label="Tipos de alquiler">{categories.map(({label,href,icon: Icon,badge},index) => <Link href={href} key={label} className={index === 0 ? "is-active" : ""}><Icon size={22} strokeWidth={1.6} /><span>{label}</span>{badge ? <span className="catalog-check-badge">{badge}</span> : null}</Link>)}</nav>
         <RecentlyViewed properties={toRentalSummaries(rentals)} />
-        <div className="catalog-heading"><div><h2>Tu próximo alquiler</h2><p>{rentals.length === 1 ? "1 vivienda publicada" : `${rentals.length} viviendas publicadas`}</p></div><Link href="/mapa" className="zu-button zu-button-secondary"><MapPin size={17} /><span>Ver mapa</span></Link></div>
+        <div className="catalog-heading"><div><h2>Lo más visto</h2><p>Primero los destacados, después los que más gente está mirando.</p></div><Link href="/mapa" className="zu-button zu-button-secondary"><MapPin size={17} /><span>Ver mapa</span></Link></div>
       </>}
-      {rentals.length ? <div className="rental-grid">{rentals.slice(0, homeListingLimit).map((property, index) => <PropertyCard key={property.slug} property={property} compact eagerImage={index < 2} />)}</div> : <div className="zu-empty"><Home size={32} /><h2>{`Aún no hay alquileres en ${department.name}`}</h2><p>Estamos empezando en Santa Cruz y abriremos más ciudades pronto. Puedes cambiar de ciudad desde el menú de arriba.</p><Link href="/publicar" className="zu-button zu-button-primary">Publicar mi vivienda</Link></div>}
-      {rentals.length > 0 && <div className="catalog-more"><Link href="/propiedades" className="zu-button zu-button-secondary">{rentals.length > homeListingLimit ? `Ver los ${rentals.length} alquileres` : "Buscar con filtros"} <ArrowRight size={17} /></Link></div>}
+      {rentals.length ? <div className="rental-grid">{showcase.map((property, index) => <PropertyCard key={property.slug} property={property} compact eagerImage={index < 2} />)}</div> : <div className="zu-empty"><Home size={32} /><h2>{`Aún no hay alquileres en ${department.name}`}</h2><p>Estamos empezando en Santa Cruz y abriremos más ciudades pronto. Puedes cambiar de ciudad desde el menú de arriba.</p><Link href="/publicar" className="zu-button zu-button-primary">Publicar mi vivienda</Link></div>}
+      {rentals.length > 0 && <div className="catalog-more"><Link href="/propiedades" className="zu-button zu-button-secondary">Ver más <ArrowRight size={17} /></Link></div>}
     </section>
     <section className="owner-band"><div className="zu-container"><span className="owner-band-icon"><KeyRound size={28} /></span><div><h2>Tu vivienda, tu trato.</h2><p>Publica tu alquiler y recibe consultas directamente.</p></div><Link href="/publicar" className="zu-button zu-button-primary">Publicar alquiler <ArrowRight size={17} /></Link></div></section>
     <SupportWhatsAppButton floating />
