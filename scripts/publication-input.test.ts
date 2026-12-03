@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getPublicationContactErrors, getPublicationStepErrors, normalizePublicationPhone, parsePublicationDetails, publicationFieldStep, publicationRequirements, validatePublicationDetails } from "../src/lib/publication-input";
+import { formatPrice } from "../src/lib/properties";
 import { getOwnerListingSuggestions } from "../src/lib/owner-listing-suggestions";
 import { directRentalDemoProperties } from "../src/lib/direct-rental-demo";
 
@@ -113,6 +114,13 @@ test("anticrético: needs a term of 6 to 120 months, skips the rental guarantee 
     assert.equal(parsePublicationDetails({ ...anticretico, ...patch }), null, JSON.stringify(patch));
   }
   assert.equal(publicationFieldStep("anticreticoMonths"), 2);
+  // "Monto a consultar": an anticrético may leave the amount out; a rental may not.
+  const onRequest = parsePublicationDetails({ ...anticretico, price: "", priceOnRequest: true });
+  assert.equal(onRequest?.price, 0);
+  assert.equal(onRequest?.priceOnRequest, true);
+  assert.equal(parsePublicationDetails(onRequest)?.price, 0);
+  assert.equal(parsePublicationDetails({ ...valid, price: "", priceOnRequest: true }), null);
+  assert.equal(formatPrice({ price: 0, currency: "BOB", operation: "Anticrético" }), "Monto a consultar");
   // A rental keeps no operation field, so older requests and listings stay identical.
   assert.equal(parsePublicationDetails(valid)?.operation, undefined);
 });

@@ -1676,6 +1676,7 @@ export function getSimilarProperties(property: Property) {
 }
 
 export function formatPrice(property: Pick<Property, "currency" | "price" | "operation">) {
+  if (!(property.price > 0)) return "Monto a consultar";
   const amount = new Intl.NumberFormat("es-BO", {
     maximumFractionDigits: 0,
   }).format(property.price);

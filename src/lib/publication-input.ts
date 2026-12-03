@@ -31,6 +31,8 @@ export type PublicationDetails = {
   operation?: "Anticrético";
   // Anticrético: how long the owner keeps the money before returning it (months).
   anticreticoMonths?: number;
+  // Anticrético only: the owner prefers to give the amount when contacted; price is stored as 0.
+  priceOnRequest?: true;
   petsPolicy?: PetsPolicy;
   expensesMode?: ExpensesMode;
   parkingNote?:string; mediaNote?:string;
@@ -119,7 +121,9 @@ export function validatePublicationDetails(value: unknown): { details: Publicati
   if (description.length < 30) fieldErrors.description = "La descripción debe tener entre 30 y 10.000 caracteres.";
   const isAnticretico=input.operation === "Anticrético";
   if (input.operation != null && input.operation !== "" && !(publicationOperations as readonly string[]).includes(String(input.operation))) fieldErrors.operation = "Elige si lo ofreces en alquiler o en anticrético.";
-  if (!price) fieldErrors.price = isAnticretico ? "Indica el monto del anticrético, mayor a 0 y de hasta 100.000.000." : "Indica un alquiler mensual mayor a 0 y de hasta 100.000.000.";
+  // An anticrético can leave the amount to be told on contact ("Monto a consultar").
+  const priceOnRequest=isAnticretico && input.priceOnRequest === true;
+  if (!price && !priceOnRequest) fieldErrors.price = isAnticretico ? "Indica el monto del anticrético, mayor a 0 y de hasta 100.000.000." : "Indica un alquiler mensual mayor a 0 y de hasta 100.000.000.";
   const anticreticoMonths=isAnticretico ? number("anticreticoMonths",120,true) : null;
   if (isAnticretico && (anticreticoMonths === null || anticreticoMonths < 6)) fieldErrors.anticreticoMonths = "Indica el plazo del anticrético en meses, entre 6 y 120 (por ejemplo 24 para 2 años).";
   if (isAnticretico && input.type === "Local") fieldErrors.type = "Por ahora el anticrético es solo para casas, departamentos y monoambientes.";
@@ -151,9 +155,9 @@ export function validatePublicationDetails(value: unknown): { details: Publicati
   const flags=["pets","furnished","security","pool","patio","grill","elevator"] as const;
   if (input.petsPolicy != null && !(petsPolicies as readonly string[]).includes(String(input.petsPolicy))) fieldErrors.pets = "Selecciona una condición válida para mascotas.";
   if (flags.some(key=>typeof input[key] !== "boolean")) fieldErrors.details = "Revisa las características de la vivienda en el paso Información.";
-  if (Object.keys(fieldErrors).length || price === null || commonExpenses === null || garage === null) return { details: null, fieldErrors };
+  if (Object.keys(fieldErrors).length || (price === null && !priceOnRequest) || commonExpenses === null || garage === null) return { details: null, fieldErrors };
   const petsPolicy=input.petsPolicy != null ? input.petsPolicy as PetsPolicy : undefined;
-  return {fieldErrors,details:{...(isAnticretico && anticreticoMonths ? {operation:"Anticrético" as const,anticreticoMonths} : {}),title,type:input.type as PublicationDetails["type"],zone,...(department ? {department} : {}),address,description,price,currency:input.currency as "BOB"|"USD",exchangeRate,
+  return {fieldErrors,details:{...(isAnticretico && anticreticoMonths ? {operation:"Anticrético" as const,anticreticoMonths,...(priceOnRequest ? {priceOnRequest:true as const} : {})} : {}),title,type:input.type as PublicationDetails["type"],zone,...(department ? {department} : {}),address,description,price:priceOnRequest ? 0 : price ?? 0,currency:input.currency as "BOB"|"USD",exchangeRate,
     ...(petsPolicy ? {petsPolicy} : {}),
     ...(expensesMode ? {expensesMode: expensesMode as ExpensesMode} : {}),
     ...(text("parkingNote",120) ? {parkingNote:text("parkingNote",120)} : {}),

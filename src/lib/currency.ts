@@ -76,6 +76,8 @@ export function formatPriceInCurrency(
   displayCurrency: DisplayCurrency,
   showPeriod = true,
 ) {
+  // An anticrético whose owner prefers to give the amount on contact is stored with price 0.
+  if (!(property.price > 0)) return "Monto a consultar";
   const convertedPrice = getPropertyPriceInCurrency(property, displayCurrency);
   const amount = new Intl.NumberFormat("es-BO", {
     maximumFractionDigits: 0,
