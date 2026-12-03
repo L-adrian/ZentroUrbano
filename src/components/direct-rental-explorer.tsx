@@ -132,7 +132,7 @@ export function DirectRentalExplorer({
   const displayCurrency = useCurrencyPreference();
   const selectedZones = useMemo(() => splitZones(filters.zone), [filters.zone]);
   // Home prices only: one warehouse would raise a zone's average for every house in it.
-  const zoneAverages = useMemo(() => getZoneAverages(properties.filter((property) => property.type !== "Local")), [properties]);
+  const zoneAverages = useMemo(() => getZoneAverages(properties.filter((property) => property.type !== "Local" && property.operation === (isAnticretico ? "Anticrético" : "Alquiler"))), [properties]);
   const zoneCenters = useMemo(() => getZoneCenters(properties), [properties]);
 
   const appliedFilters = useMemo(() => ({ ...filters, query: deferredQuery }), [filters, deferredQuery]);

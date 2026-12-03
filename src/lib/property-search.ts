@@ -1221,8 +1221,13 @@ export function searchRentals(
   const place = getKnownPlace(filters.near, places) ?? (textPlace?.kind === "place" ? textPlace.place : undefined);
   const zoneAverages = filters.belowZoneAverage ? (options.zoneAverages ?? getZoneAverages(properties)) : null;
   const sort = filters.sort === "cercania" && !place ? "" : filters.sort;
+  // The rentals catalog also shows featured anticréticos. Their amount is a lump sum, not a
+  // monthly rent, so any price, entry or zone-average filter leaves them out there.
+  const mixedOperations = properties.some((property) => property.operation === "Anticrético") && properties.some((property) => property.operation !== "Anticrético");
+  const pricedSearch = Boolean(min || max || entryBound || zoneAverages);
 
   const matches = properties.flatMap((property, index) => {
+    if (mixedOperations && pricedSearch && property.operation === "Anticrético") return [];
     const evaluation = evaluateParsedSearch(property, parsed);
     const petsPolicy = getPetsPolicy(property);
     const pending: PendingReason[] = [];
