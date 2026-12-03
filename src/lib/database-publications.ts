@@ -95,7 +95,7 @@ async function insertRequest(connection:PoolConnection,record:StoredRecord,photo
       // a lost answer, saying "recibido" would silently drop the changes: the browser starts a new envío.
       const same=JSON.stringify(payload.details) === JSON.stringify(record.details) && payload.price === record.price && payload.currency === record.currency
         && payload.photos.map(photo=>photo.size).join(",") === photos.map(photo=>photo.size).join(",");
-      if (!same) throw new PublicationError(409,`Ya habíamos recibido una versión anterior (referencia ${existing[0].id}). Toca «Enviar para revisión» otra vez para mandar esta versión con tus cambios.`,"REQUEST_KEY_USED");
+      if (!same) throw new PublicationError(409,`Ya habíamos recibido una versión anterior (referencia ${existing[0].id}). Toca «Publicar ahora» otra vez para mandar esta versión con tus cambios.`,"REQUEST_KEY_USED");
       return {requestId:existing[0].id as string,status:existing[0].status as string,photosStored:payload.photos.length};
     }
     // One correction per request: a second tab or device would otherwise queue a duplicate listing.

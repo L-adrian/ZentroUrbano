@@ -155,7 +155,7 @@ export function OwnerLocationDialog({
             </p>
           ) : null}
           <p className="text-sm leading-6 text-neutral-600">
-            {forNewHome ? "El anuncio muestra una zona aproximada alrededor de este punto. El dueño puede confirmar el punto exacto desde su cuenta." : <>Al confirmar, tu anuncio mostrará este punto exacto en el mapa con «Ubicación confirmada por el dueño». No pasa por una nueva revisión.</>}
+            {forNewHome ? "El anuncio muestra una zona aproximada alrededor de este punto, no la puerta exacta. Luego se puede ajustar desde Mi cuenta." : <>Al confirmar, tu anuncio mostrará este punto exacto en el mapa con «Ubicación confirmada por el dueño». No pasa por una nueva revisión.</>}
           </p>
           {tilesFailed ? (
             <p role="status" className="rounded-[16px] bg-amber-50 p-3 text-sm leading-6 text-amber-950 ring-1 ring-amber-200">

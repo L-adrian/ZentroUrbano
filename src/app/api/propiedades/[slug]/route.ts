@@ -101,11 +101,11 @@ export async function PATCH(
     // A home cannot become a local (or the reverse) and cannot move to another city here: those
     // change where it is listed and go through a new request. Casa and Departamento can swap.
     if ((text(payload.type) === "Local") !== (current.type === "Local") || text(payload.city) !== current.city) {
-      return NextResponse.json({ok:false,stored:false,message:"El tipo de propiedad y la ciudad no se cambian aquí. Envía una nueva solicitud para revisión."},{status:400});
+      return NextResponse.json({ok:false,stored:false,message:"El tipo de propiedad y la ciudad no se cambian aquí. Publícala de nuevo desde Publicar con los datos correctos."},{status:400});
     }
     const currentImages=parseJsonArray(current.images);
     if ((payload.images as string[]).some(image=>!allowedOwnerImage(image,currentImages))) {
-      return NextResponse.json({ok:false,stored:false,message:"Las fotos nuevas deben subirse con una nueva solicitud para revisión."},{status:400});
+      return NextResponse.json({ok:false,stored:false,message:"Las fotos nuevas se agregan publicándola de nuevo desde Publicar."},{status:400});
     }
     whatsapp=ownerWhatsapp(payload.whatsapp,current.whatsapp);
     mapUrl=ownerMapUrl(payload.mapUrl,current.map_url);
@@ -114,7 +114,7 @@ export async function PATCH(
     }
     const requirements=typeof current.requirements === "string" ? JSON.parse(current.requirements) : current.requirements;
     if (current.rental_details && (current.currency !== currency || JSON.stringify(requirements) !== JSON.stringify(payload.requirements))) {
-      return NextResponse.json({ok:false,stored:false,message:"Los cambios de moneda o condiciones de ingreso requieren una nueva solicitud para revisión. Puedes actualizar el precio y el tipo de cambio aquí."},{status:400});
+      return NextResponse.json({ok:false,stored:false,message:"Los cambios de moneda o condiciones de ingreso se hacen publicándola de nuevo desde Publicar. Puedes actualizar el precio y el tipo de cambio aquí."},{status:400});
     }
     await executeQuery(
     `update properties

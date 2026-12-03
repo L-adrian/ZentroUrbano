@@ -5,8 +5,11 @@ import {
   ArrowLeft,
   ArrowRight,
   Bath,
+  BedDouble,
+  Building2,
   Check,
   CircleDollarSign,
+  DoorOpen,
   Home,
   ImagePlus,
   Images,
@@ -16,7 +19,10 @@ import {
   Save,
   LoaderCircle,
   MapPin,
+  MessageSquareText,
+  PawPrint,
   Phone,
+  Plus,
   Ruler,
   ShieldCheck,
   Store,
@@ -31,6 +37,7 @@ import { beforeVisitRows, includedServiceOptions, noServicesValue, parseBeforeVi
 import { advanceRentMonths, getPublicationCosts } from "@/lib/publication-costs";
 import { ZoneSuggestions } from "@/components/zone-suggestions";
 import { bolivia, defaultDepartment, findDepartment } from "@/lib/regions";
+import { distanceKm, isValidCoordinates } from "@/lib/catalog-geo";
 import { anticreticoTermChoices, anticreticoTermLabel, businessFeatureChoices, businessKindChoices, isBusinessKind, expensesModes, getPublicationStepErrors, normalizePublicationPhone, petsPolicies, publicationFieldStep, type ExpensesMode, type PetsPolicy, type PublicationFieldErrors } from "@/lib/publication-input";
 import { minUploadPhotos, maxUploadPhotos, maxTotalPhotoBytes } from "@/lib/photo-upload-limits";
 import { maxSelectedPhotoBytes, uploadMaxSide } from "@/lib/photo-resize";
@@ -64,6 +71,8 @@ type PropertyForm = {
   phone: string;
   title: string;
   type: "Casa" | "Departamento" | "Monoambiente" | "Local";
+  // False until the owner taps Casa, Departamento or Monoambiente: a preselected type got published by mistake.
+  typeConfirmed: boolean;
   department: string;
   zone: string;
   businessKind: string;
@@ -113,6 +122,7 @@ const initialForm: PropertyForm = {
   phone: "",
   title: "",
   type: "Departamento",
+  typeConfirmed: false,
   department: defaultDepartment.slug,
   zone: "",
   businessKind: "",
@@ -155,8 +165,32 @@ const serviceValues = new Set<string>([...includedServiceOptions.map(([key]) => 
 function wizardStepErrors(step: number, form: PropertyForm): PublicationFieldErrors {
   const errors = getPublicationStepErrors(step, form, form.ownerName, form.phone);
   if (step === 1 && form.type === "Local" && !form.businessKind) return { ...errors, businessKind: "Elige qué tipo de local es: tienda, oficina, galpón…" };
+  if (step === 1 && form.type !== "Local" && !form.typeConfirmed) return { type: "Toca si es casa, departamento o monoambiente.", ...errors };
   if (step === 2 && !form.expensesMode) return { ...errors, commonExpenses: "Elige si las expensas están incluidas, no se cobran o se pagan aparte." };
   return errors;
+}
+
+// The same checks in plain words for a first-time owner: no character counts or limits.
+const plainMessages: Array<[RegExp, string]> = [
+  [/^Escribe un título de entre/, "Escribe un título corto. Ejemplo: Casa de 2 dormitorios en Urbarí."],
+  [/^Indica la zona \(/, "Escribe el barrio o la zona."],
+  [/^Indica una dirección aproximada/, "Escribe una calle o una referencia cercana."],
+  [/^La descripción debe tener entre/, "Cuenta un poco más de tu vivienda, una o dos líneas. Puedes tocar las frases de abajo."],
+  [/^Indica un alquiler mensual mayor/, "Escribe cuánto cobras por mes. Ejemplo: 3.400."],
+  [/^Indica el monto del anticrético/, "Escribe el monto del anticrético. Ejemplo: 140.000."],
+  [/^Selecciona la garantía/, "Elige la garantía."],
+];
+function plainStepErrors(errors: PublicationFieldErrors): PublicationFieldErrors {
+  return Object.fromEntries(Object.entries(errors).map(([field, message]) => [field, plainMessages.find(([pattern]) => pattern.test(String(message)))?.[1] ?? message]));
+}
+
+// A title the owner can take with one tap, from what they already answered.
+function suggestTitle(form: PropertyForm) {
+  const zone = form.zone.trim();
+  if (form.type === "Local" || !form.typeConfirmed || !zone) return "";
+  const bedrooms = Number(form.bedrooms);
+  if (form.type === "Monoambiente") return `Monoambiente en ${zone}`;
+  return bedrooms > 0 ? `${form.type} de ${bedrooms} ${bedrooms === 1 ? "dormitorio" : "dormitorios"} en ${zone}` : `${form.type} en ${zone}`;
 }
 
 // A saved draft or data loaded from Mi cuenta: only known fields with the right type are used.
@@ -173,6 +207,8 @@ function restoreForm(saved: Record<string, unknown>, base: PropertyForm): Proper
     restored.businessFeatures = saved.businessFeatures.filter((item): item is string => typeof item === "string" && (businessFeatureChoices as readonly string[]).includes(item));
   }
   if (!["Casa", "Departamento", "Monoambiente", "Local"].includes(restored.type)) restored.type = "Departamento";
+  // Data saved before this question existed (a draft, a correction or a similar unit) already had its type.
+  if (typeof saved.typeConfirmed !== "boolean" && typeof saved.type === "string") restored.typeConfirmed = true;
   if (restored.operation !== "Anticrético" || restored.type === "Local") restored.operation = "Alquiler";
   if (!isBusinessKind(restored.businessKind)) restored.businessKind = "";
   if (!["BOB", "USD"].includes(restored.currency)) restored.currency = "BOB";
@@ -220,6 +256,8 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
   // A form opened from Mi cuenta has its own draft, so it never overwrites the regular one.
   const draftKey = `zu-publication-draft-v2:${account.id}${prefill ? `:${prefill.id}` : ""}`;
   const [step, setStep] = useState(0);
+  // Errors show only after the owner taps Continuar on that step, never before typing.
+  const [triedStep, setTriedStep] = useState<number | null>(null);
   // The furthest step the owner has opened, so they can jump back to it after fixing an earlier one.
   const [furthestStep, setFurthestStep] = useState(0);
   const [form, setForm] = useState<PropertyForm>(() => ({ ...initialForm, department, operation, ownerName: account.name, phone: account.phone }));
@@ -357,7 +395,28 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
     setStep(index);
     setFurthestStep((current) => Math.max(current, index));
   }
-  const stepErrors = step === 1 || step === 2 ? wizardStepErrors(step, form) : {};
+  const stepErrors = step === 1 || step === 2 ? plainStepErrors(wizardStepErrors(step, form)) : {};
+  // An empty title with a ready suggestion is not an error: Continuar fills it in.
+  const visibleErrors = step === 1 && !form.title.trim() && suggestTitle(form) ? Object.fromEntries(Object.entries(stepErrors).filter(([field]) => field !== "title")) : stepErrors;
+  const shownErrors = triedStep === step ? visibleErrors : {};
+
+  // Continuar is always tappable: if something is missing it says what and scrolls to it.
+  function continueStep() {
+    if (status === "sending" || processingPhotos) return;
+    let current = form;
+    if (step === 1 && !form.title.trim() && suggestTitle(form)) {
+      current = { ...form, title: suggestTitle(form) };
+      setForm(current);
+    }
+    if (!canAdvanceStep(step, current, photos)) {
+      setTriedStep(step);
+      window.requestAnimationFrame(() => wizardRef.current?.querySelector("[data-invalid='true']")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      return;
+    }
+    setTriedStep(null);
+    setStep(step + 1);
+    setFurthestStep((value) => Math.max(value, step + 1));
+  }
 
   function updateField<TKey extends keyof PropertyForm>(key: TKey, value: PropertyForm[TKey]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -641,12 +700,13 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
               processing={processingPhotos}
               progress={photoProgress}
               onCover={(id) => setPhotos(current => [...current.filter(photo => photo.id === id), ...current.filter(photo => photo.id !== id)])}
+              showErrors={triedStep === 0}
             />
           ) : null}
 
 
-          {step === 1 ? <InformationStep form={form} updateField={updateField} /> : null}
-          {step === 2 ? <PriceStep form={form} updateField={updateField} errors={stepErrors} /> : null}
+          {step === 1 ? <InformationStep form={form} updateField={updateField} errors={shownErrors} /> : null}
+          {step === 2 ? <PriceStep form={form} updateField={updateField} errors={shownErrors} /> : null}
           {step === 3 ? (
             <ConfirmationStep
               form={form}
@@ -654,7 +714,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
               onEdit={goToStep}
               acceptedTerms={acceptedTerms}
               onAcceptedTermsChange={setAcceptedTerms}
-              place={{ access: ownerAccess, onChange: setOwnerAccess }}
+              place={{ access: ownerAccess, onChange: setOwnerAccess, showError: status === "error" && !ownerAccess.location }}
               forOwner={Boolean(forOwner)}
             />
           ) : null}
@@ -672,11 +732,12 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
             </div>
           ) : null}
 
-          {step < steps.length - 1 && !canContinue ? (
-            <div className="mt-5 text-sm font-medium text-neutral-600" aria-live="polite">
-              {Object.keys(stepErrors).length ? (
-                <ul className="list-disc space-y-1 pl-5">{Object.entries(stepErrors).map(([field, error]) => <li key={field}>{error}</li>)}</ul>
-              ) : <p>Completa las fotos y sus categorías para continuar.</p>}
+          {step < steps.length - 1 && !canContinue && triedStep === step && (step === 0 || Object.keys(visibleErrors).length > 0) ? (
+            <div className="publish-missing" role="alert">
+              <p className="font-semibold">Te falta completar:</p>
+              {Object.keys(visibleErrors).length ? (
+                <ul>{Object.entries(visibleErrors).map(([field, error]) => <li key={field}>{error}</li>)}</ul>
+              ) : <p>{photoStepMissing(photos)}</p>}
             </div>
           ) : null}
 
@@ -708,9 +769,9 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
               <button
                 key="next"
                 type="button"
-                onClick={() => goToStep(step + 1)}
-                disabled={!canContinue}
-                className="inline-flex h-11 cursor-pointer items-center gap-2 bg-neutral-950 px-5 text-sm font-semibold text-white hover:bg-[#176b4d] disabled:cursor-not-allowed disabled:bg-neutral-300"
+                onClick={continueStep}
+                disabled={status === "sending" || processingPhotos}
+                className={`inline-flex h-11 cursor-pointer items-center gap-2 px-5 text-sm font-semibold text-white disabled:cursor-wait disabled:bg-neutral-300 ${canContinue ? "bg-[#176b4d] hover:bg-[#10533b]" : "bg-neutral-950 hover:bg-neutral-800"}`}
               >
                 Continuar
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -734,6 +795,15 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
       <QualityPanel quality={quality} />
     </form>
   );
+}
+
+// What still blocks the photos step, counted so the owner knows exactly what to do.
+function photoStepMissing(photos: UploadPhoto[]) {
+  if (photos.length < minUploadPhotos) return `Agrega ${minUploadPhotos - photos.length} ${minUploadPhotos - photos.length === 1 ? "foto más" : "fotos más"} (mínimo ${minUploadPhotos}).`;
+  if (photos.some((photo) => photo.analyzing)) return "Espera un momento: estamos revisando las fotos.";
+  const unclassified = photos.filter((photo) => !photo.category).length;
+  if (unclassified) return `Elige qué muestra cada foto (sala, cocina, baño…). ${unclassified === 1 ? "Falta 1 foto" : `Faltan ${unclassified} fotos`}, están marcadas en rojo.`;
+  return "Cambia las fotos marcadas en rojo por otras más claras.";
 }
 
 function currentPublishPath(prefill?: PublishPrefill) {
@@ -771,10 +841,10 @@ function ListingKindChooser({
   const isAnticretico = form.operation === "Anticrético";
   return (
     <>
-    <fieldset className="publish-kind">
+    <fieldset className="publish-kind publish-block tone-green">
       <legend>¿Qué vas a publicar?</legend>
       <div className="publish-kind-options">
-        <button type="button" aria-pressed={!isLocal} onClick={() => updateField("type", "Departamento")}>
+        <button type="button" aria-pressed={!isLocal} onClick={() => { if (isLocal) { updateField("type", "Departamento"); updateField("typeConfirmed", false); } }}>
           <Home size={20} aria-hidden="true" /><span><strong>Vivienda</strong><small>Casa, departamento o monoambiente</small></span>
         </button>
         <button type="button" aria-pressed={isLocal} onClick={() => { updateField("type", "Local"); updateField("operation", "Alquiler"); }}>
@@ -782,7 +852,7 @@ function ListingKindChooser({
         </button>
       </div>
     </fieldset>
-    {isLocal ? null : <fieldset className="publish-kind">
+    {isLocal ? null : <fieldset className="publish-kind publish-block tone-blue">
       <legend>¿Cómo la ofreces?</legend>
       <div className="publish-kind-options">
         <button type="button" aria-pressed={!isAnticretico} onClick={() => updateField("operation", "Alquiler")}>
@@ -806,8 +876,10 @@ function PhotoStep({
   progress,
   onCover,
   isLocal = false,
+  showErrors = false,
 }: {
   isLocal?: boolean;
+  showErrors?: boolean;
   photos: UploadPhoto[];
   onPhotos: (event: ChangeEvent<HTMLInputElement>) => void;
   onRemove: (index: number) => void;
@@ -824,13 +896,13 @@ function PhotoStep({
   ).length;
 
   return (
-    <section>
+    <section className="publish-block tone-amber">
       <StepHeading
         title="Agrega fotos claras"
         copy={isLocal ? "Muestra la fachada o vitrina, el interior, el baño y el depósito. Elige una foto de portada." : "Muestra los ambientes principales. Elige una foto de portada y clasifica cada ambiente."}
       />
 
-      <label className="mt-6 flex min-h-40 cursor-pointer flex-col items-center justify-center border border-dashed border-neutral-400 bg-neutral-50 p-5 text-center hover:border-[#176b4d]">
+      <label data-invalid={showErrors && photos.length < minUploadPhotos ? "true" : undefined} className="publish-dropzone mt-6 flex min-h-40 cursor-pointer flex-col items-center justify-center border border-dashed border-neutral-400 bg-white p-5 text-center hover:border-[#176b4d]">
         <ImagePlus className="h-6 w-6 text-[#176b4d]" aria-hidden="true" />
         <span className="mt-3 text-sm font-semibold text-neutral-900">Seleccionar fotos</span>
         <span className="mt-1 text-xs text-neutral-500">Mínimo {minUploadPhotos} y máximo {maxUploadPhotos} fotos. JPG, PNG o WebP. Las achicamos a {uploadMaxSide} px antes de enviarlas para que suban rápido.</span>
@@ -869,6 +941,7 @@ function PhotoStep({
                 ) : <button type="button" className="photo-cover-button" onClick={() => onCover(photo.id)}>Usar como portada</button>}
               </div>
               <select
+                data-invalid={showErrors && !photo.category ? "true" : undefined}
                 value={photo.category}
                 onChange={(event) => onCategoryChange(photo.id, event.target.value as PhotoCategory)}
                 className="mt-2 h-10 w-full cursor-pointer border border-neutral-300 bg-white px-2 text-xs font-semibold text-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus:border-[#176b4d]"
@@ -938,67 +1011,96 @@ function PhotoAnalysisStatus({ photo }: { photo: UploadPhoto }) {
   );
 }
 
+const homeTypes: Array<{ value: "Casa" | "Departamento" | "Monoambiente"; label: string; hint: string; icon: typeof Home }> = [
+  { value: "Casa", label: "Casa", hint: "Con su propia entrada", icon: Home },
+  { value: "Departamento", label: "Departamento", hint: "En un edificio o condominio", icon: Building2 },
+  { value: "Monoambiente", label: "Monoambiente", hint: "Un solo ambiente", icon: DoorOpen },
+];
+
+// Phrases an owner can add with one tap, so the description is not a blank box.
+const descriptionPhrases = ["Agua y luz al día", "Zona tranquila", "Cerca de mercado y transporte", "Recién pintada", "Tiene garaje", "Tiene patio", "Cocina amplia", "Lista para entrar a vivir"];
+
 function InformationStep({
   form,
   updateField,
+  errors,
 }: {
   form: PropertyForm;
   updateField: <TKey extends keyof PropertyForm>(key: TKey, value: PropertyForm[TKey]) => void;
+  errors: PublicationFieldErrors;
 }) {
   if (form.type === "Local") return <LocalInformationStep form={form} updateField={updateField} />;
+  const titleSuggestion = suggestTitle(form);
+  const addPhrase = (phrase: string) => {
+    const current = form.description.trim();
+    if (current.toLocaleLowerCase("es").includes(phrase.toLocaleLowerCase("es"))) return;
+    updateField("description", current ? `${current.replace(/[.\s]*$/, "")}. ${phrase}.` : `${phrase}.`);
+  };
   return (
     <section>
-      <StepHeading title="Describe la vivienda" copy="Solo pedimos los datos necesarios para filtrar y decidir." />
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <Field label="Título" className="sm:col-span-2" icon={<Home className="h-4 w-4" />}>
-          <input value={form.title} onChange={(event) => updateField("title", event.target.value)} placeholder={`Ej. Departamento de 2 dormitorios en ${(findDepartment(form.department) ?? defaultDepartment).zoneExample}`} className={inputClassName} />
-        </Field>
-        <Field label="Tipo de vivienda">
-          <select
-            value={form.type}
-            onChange={(event) => {
-              const value = event.target.value as PropertyForm["type"];
-              updateField("type", value);
-              if (value === "Monoambiente") {
-                updateField("bedrooms", "1");
-              }
-            }}
-            className={inputClassName}
-          >
-            <option value="Departamento">Departamento</option>
-            <option value="Monoambiente">Monoambiente</option>
-            <option value="Casa">Casa</option>
-          </select>
-        </Field>
-        <DepartmentField form={form} updateField={updateField} />
-        <ZoneField form={form} updateField={updateField} />
-        <Field label="Dirección aproximada">
-          <input value={form.address} onChange={(event) => updateField("address", event.target.value)} placeholder="Avenida, calle o referencia" className={inputClassName} />
-        </Field>
-        <Field label="Dormitorios">
-          <input value={form.bedrooms} onChange={(event) => updateField("bedrooms", event.target.value)} type="number" min="0" inputMode="numeric" className={inputClassName} />
-        </Field>
-        <Field label="Baños (opcional)" icon={<Bath className="h-4 w-4" />}>
-          <input value={form.bathrooms} onChange={(event) => updateField("bathrooms", event.target.value)} type="number" min="0" inputMode="numeric" placeholder="Consultar" className={inputClassName} />
-        </Field>
-        <Field label="Parqueos">
-          <input value={form.garage} onChange={(event) => updateField("garage", event.target.value)} type="number" min="0" inputMode="numeric" className={inputClassName} />
-        </Field>
-        <Field label="Superficie (m², opcional)" icon={<Ruler className="h-4 w-4" />}>
-          <input value={form.area} onChange={(event) => updateField("area", event.target.value)} type="number" min="0" inputMode="numeric" className={inputClassName} />
-        </Field>
-        <fieldset className="grid gap-2 sm:col-span-2">
+      <StepHeading title="Describe la vivienda" copy="Cada color es una pregunta. Responde de arriba hacia abajo." />
+
+      <QuestionBlock tone="green" icon={<Home className="h-5 w-5" />} title="¿Qué tipo de vivienda es?" error={errors.type}>
+        <div className="publish-type-options" role="radiogroup" aria-label="Tipo de vivienda">
+          {homeTypes.map(({ value, label, hint, icon: Icon }) => {
+            const selected = form.typeConfirmed && form.type === value;
+            return (
+              <button key={value} type="button" role="radio" aria-checked={selected} onClick={() => {
+                updateField("type", value);
+                updateField("typeConfirmed", true);
+                if (value === "Monoambiente") updateField("bedrooms", "1");
+              }}>
+                <Icon size={22} aria-hidden="true" />
+                <strong>{label}</strong>
+                <small>{hint}</small>
+                {selected ? <Check className="publish-type-check" size={16} aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </QuestionBlock>
+
+      <QuestionBlock tone="blue" icon={<MapPin className="h-5 w-5" />} title="¿Dónde está?">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <DepartmentField form={form} updateField={updateField} />
+          <ZoneField form={form} updateField={updateField} error={errors.zone} />
+          <Field label="Calle o referencia" className="sm:col-span-2" error={errors.address}>
+            <input value={form.address} onChange={(event) => updateField("address", event.target.value)} placeholder="Ej. Calle Los Pinos, a media cuadra del 3er anillo" className={inputClassName} />
+          </Field>
+        </div>
+      </QuestionBlock>
+
+      <QuestionBlock tone="violet" icon={<BedDouble className="h-5 w-5" />} title="¿Cómo es por dentro?">
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Dormitorios" error={errors.bedrooms}>
+            <input value={form.bedrooms} onChange={(event) => updateField("bedrooms", event.target.value)} type="number" min="0" inputMode="numeric" placeholder="Ej. 2" className={inputClassName} />
+          </Field>
+          <Field label="Baños (opcional)" icon={<Bath className="h-4 w-4" />} error={errors.bathrooms}>
+            <input value={form.bathrooms} onChange={(event) => updateField("bathrooms", event.target.value)} type="number" min="0" inputMode="numeric" placeholder="Ej. 1" className={inputClassName} />
+          </Field>
+          <Field label="Parqueos" error={errors.garage}>
+            <input value={form.garage} onChange={(event) => updateField("garage", event.target.value)} type="number" min="0" inputMode="numeric" className={inputClassName} />
+          </Field>
+          <Field label="Metros² (opcional)" icon={<Ruler className="h-4 w-4" />} error={errors.area}>
+            <input value={form.area} onChange={(event) => updateField("area", event.target.value)} type="number" min="0" inputMode="numeric" className={inputClassName} />
+          </Field>
+        </div>
+      </QuestionBlock>
+
+      <QuestionBlock tone="amber" icon={<PawPrint className="h-5 w-5" />} title="¿Qué tiene y qué acepta?">
+        <fieldset className="grid gap-2">
           <legend className="text-sm font-semibold text-neutral-800">¿Acepta mascotas?</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {petsOptions.map(([value, label]) => (
-              <label key={value} className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-neutral-700">
+              <label key={value} className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-neutral-700">
                 <input type="radio" name="petsPolicy" value={value} checked={form.petsPolicy === value} onChange={() => { updateField("petsPolicy", value); updateField("pets", value === "allowed"); }} className="h-4 w-4 accent-[#176b4d]" />
                 {label}
               </label>
             ))}
           </div>
         </fieldset>
-        <div className="flex flex-wrap gap-x-5 gap-y-3 border-y border-neutral-200 py-4 sm:col-span-2">
+        <p className="mt-4 text-sm font-semibold text-neutral-800">Marca lo que tiene</p>
+        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-3">
           <SimpleCheckbox checked={form.furnished} onChange={(value) => updateField("furnished", value)} label="Amoblado" />
           <SimpleCheckbox checked={form.security} onChange={(value) => updateField("security", value)} label="Seguridad" />
           <SimpleCheckbox checked={form.pool} onChange={(value) => updateField("pool", value)} label="Piscina" />
@@ -1006,11 +1108,52 @@ function InformationStep({
           <SimpleCheckbox checked={form.grill} onChange={(value) => updateField("grill", value)} label="Churrasquera" />
           <SimpleCheckbox checked={form.elevator} onChange={(value) => updateField("elevator", value)} label="Ascensor" />
         </div>
-        <Field label="Descripción" className="sm:col-span-2">
-          <textarea value={form.description} onChange={(event) => updateField("description", event.target.value)} rows={5} placeholder="Distribución, estado, servicios y condiciones relevantes." className={`${inputClassName} h-auto resize-y py-3`} />
-        </Field>
-      </div>
+      </QuestionBlock>
+
+      <QuestionBlock tone="rose" icon={<MessageSquareText className="h-5 w-5" />} title="Cuéntala con tus palabras">
+        <div className="grid gap-4">
+          <Field label="Título del anuncio" error={errors.title}>
+            <input value={form.title} onChange={(event) => updateField("title", event.target.value)} placeholder={titleSuggestion || `Ej. Casa de 2 dormitorios en ${(findDepartment(form.department) ?? defaultDepartment).zoneExample}`} className={inputClassName} />
+          </Field>
+          {titleSuggestion && form.title.trim() !== titleSuggestion ? (
+            <button type="button" className="publish-suggestion" onClick={() => updateField("title", titleSuggestion)}>
+              <Plus size={15} aria-hidden="true" />Usar «{titleSuggestion}»
+            </button>
+          ) : null}
+          <Field label="Descripción" error={errors.description}>
+            <textarea value={form.description} onChange={(event) => updateField("description", event.target.value)} rows={4} placeholder="Ej. Casa amplia con patio. Agua y luz al día. Cerca del mercado." className={`${inputClassName} h-auto resize-y py-3`} />
+          </Field>
+          <div>
+            <p className="text-xs font-semibold text-neutral-600">Toca para agregar:</p>
+            <div className="publish-phrases">
+              {descriptionPhrases.map((phrase) => (
+                <button key={phrase} type="button" onClick={() => addPhrase(phrase)} aria-pressed={form.description.toLocaleLowerCase("es").includes(phrase.toLocaleLowerCase("es"))}>
+                  <Plus size={13} aria-hidden="true" />{phrase}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </QuestionBlock>
     </section>
+  );
+}
+
+// One question of the form, with its own color so each question reads apart from the next one.
+type Tone = "green" | "blue" | "violet" | "amber" | "rose" | "orange";
+function QuestionBlock({ tone, icon, title, hint, error, children }: { tone: Tone; icon: ReactNode; title: string; hint?: string; error?: string; children: ReactNode }) {
+  return (
+    <div className={`publish-block publish-question tone-${tone}`} data-invalid={error ? "true" : undefined}>
+      <div className="publish-question-heading">
+        <span className="publish-question-icon" aria-hidden="true">{icon}</span>
+        <div>
+          <h3>{title}</h3>
+          {hint ? <p>{hint}</p> : null}
+        </div>
+      </div>
+      {children}
+      {error ? <p className="publish-field-error" role="alert">{error}</p> : null}
+    </div>
   );
 }
 
@@ -1025,11 +1168,11 @@ function DepartmentField({ form, updateField }: { form: PropertyForm; updateFiel
   );
 }
 
-function ZoneField({ form, updateField, example }: { form: PropertyForm; updateField: <TKey extends keyof PropertyForm>(key: TKey, value: PropertyForm[TKey]) => void; example?: string }) {
+function ZoneField({ form, updateField, example, error }: { form: PropertyForm; updateField: <TKey extends keyof PropertyForm>(key: TKey, value: PropertyForm[TKey]) => void; example?: string; error?: string }) {
   const department = findDepartment(form.department) ?? defaultDepartment;
   const inSantaCruz = department.slug === defaultDepartment.slug;
   return (
-    <Field label="Zona o barrio" icon={<MapPin className="h-4 w-4" />}>
+    <Field label="Zona o barrio" icon={<MapPin className="h-4 w-4" />} error={error}>
       <input value={form.zone} onChange={(event) => updateField("zone", event.target.value)} placeholder={`Ej. ${inSantaCruz && example ? example : department.zoneExample}`} list={inSantaCruz ? "publish-zone-suggestions" : undefined} autoComplete="off" className={inputClassName} />
       {inSantaCruz ? <ZoneSuggestions id="publish-zone-suggestions" /> : null}
     </Field>
@@ -1112,8 +1255,9 @@ function PriceStep({
   return (
     <section>
       <StepHeading title={isAnticretico ? "Define el anticrético" : "Define el costo real"} copy={isAnticretico ? "El interesado verá el monto que entrega, el plazo y lo que paga cada mes." : "El inquilino verá el alquiler mensual y cuánto necesita para ingresar."} />
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <Field label={isAnticretico ? "Monto del anticrético" : "Alquiler mensual"} icon={<CircleDollarSign className="h-4 w-4" />}>
+      <QuestionBlock tone="green" icon={<CircleDollarSign className="h-5 w-5" />} title={isAnticretico ? "¿Cuánto pides de anticrético?" : "¿Cuánto cobras?"}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={isAnticretico ? "Monto del anticrético" : "Alquiler por mes"} error={errors.price}>
           <input value={form.price} onChange={(event) => updateField("price", event.target.value)} type="text" inputMode="decimal" placeholder={isAnticretico ? "Ej. 140.000" : "Ej. 3.400"} aria-describedby="publication-price-help" aria-invalid={Boolean(errors.price)} className={inputClassName} />
           <span id="publication-price-help" className="text-xs text-neutral-600">{isAnticretico ? "Puedes escribir 140000 o 140.000." : "Puedes escribir 3400 o 3.400. Para centavos: 3.400,50."}</span>
         </Field>
@@ -1123,17 +1267,17 @@ function PriceStep({
             <option value="USD">Dólares ($us)</option>
           </select>
         </Field>
-        {isAnticretico ? <Field label="Plazo">
+        {isAnticretico ? <Field label="Plazo" error={customTerm ? undefined : errors.anticreticoMonths}>
           <select value={customTerm ? "otro" : termChoice} onChange={(event) => { const value = event.target.value; setCustomTerm(value === "otro"); updateField("anticreticoMonths", value === "otro" ? "" : value); }} required aria-invalid={Boolean(errors.anticreticoMonths)} className={inputClassName}>
             <option value="">Seleccionar</option>
             {anticreticoTermChoices.map((months) => <option key={months} value={String(months)}>{anticreticoTermLabel(months)}</option>)}
             <option value="otro">Otro plazo</option>
           </select>
         </Field> : null}
-        {isAnticretico && customTerm ? <Field label="Plazo en meses">
+        {isAnticretico && customTerm ? <Field label="Plazo en meses" error={errors.anticreticoMonths}>
           <input value={form.anticreticoMonths} onChange={(event) => updateField("anticreticoMonths", event.target.value)} type="number" min="6" max="120" step="1" inputMode="numeric" placeholder="Ej. 18" required aria-invalid={Boolean(errors.anticreticoMonths)} className={inputClassName} />
         </Field> : null}
-        <Field label="Expensas">
+        <Field label="Expensas" error={form.expensesMode === "separate" ? undefined : errors.commonExpenses}>
           <select value={form.expensesMode} onChange={(event) => updateField("expensesMode", event.target.value as PropertyForm["expensesMode"])} required aria-invalid={Boolean(errors.commonExpenses)} className={inputClassName}>
             <option value="">Seleccionar</option>
             <option value="included">{isAnticretico ? "Las paga el propietario" : "Incluidas en el alquiler"}</option>
@@ -1141,15 +1285,15 @@ function PriceStep({
             <option value="separate">Se pagan aparte</option>
           </select>
         </Field>
-        {form.expensesMode === "separate" && <Field label="Expensas por mes">
+        {form.expensesMode === "separate" && <Field label="Expensas por mes" error={errors.commonExpenses}>
           <input value={form.commonExpenses} onChange={(event) => updateField("commonExpenses", event.target.value)} type="text" inputMode="decimal" required aria-invalid={Boolean(errors.commonExpenses)} aria-describedby="publication-expenses-help" placeholder="Ej. 300" className={inputClassName} />
           <span id="publication-expenses-help" className="text-xs text-neutral-600">{isAnticretico ? "En la misma moneda del monto." : "En la misma moneda del alquiler."}</span>
         </Field>}
-        {form.currency === "USD" && <Field label="Tipo de cambio (Bs por USD)">
+        {form.currency === "USD" && <Field label="Tipo de cambio (Bs por USD)" error={errors.exchangeRate}>
           <input value={form.exchangeRate} onChange={event => updateField("exchangeRate", event.target.value)} type="number" min="0.0001" max={maxPropertyExchangeRate} step="0.0001" inputMode="decimal" required className={inputClassName} />
           <span className="exchange-rate-note">1 USD = {form.exchangeRate || "..."} Bs para este {isAnticretico ? "anticrético" : "alquiler"}.</span>
         </Field>}
-        {isAnticretico ? null : <><Field label="Garantía">
+        {isAnticretico ? null : <><Field label="Garantía" error={errors.guarantee}>
           <select value={form.guarantee} onChange={(event) => updateField("guarantee", event.target.value)} className={inputClassName}>
             <option value="">Seleccionar</option>
             <option value="Sin garantía">Sin garantía</option>
@@ -1158,18 +1302,24 @@ function PriceStep({
             <option value="Otro monto">Otro monto</option>
           </select>
         </Field>
-        {form.guarantee === "Otro monto" && <Field label="Monto de la garantía"><input type="text" inputMode="decimal" value={form.guaranteeAmount} onChange={event => updateField("guaranteeAmount", event.target.value)} className={inputClassName} /></Field>}
-        <div className="border-y border-neutral-200 py-4 sm:col-span-2">
-          <BeforeVisitFields value={form} onChange={(field, next) => updateField(field, next as PropertyForm[typeof field])} idPrefix="publication" inputClassName={inputClassName} />
-        </div></>}
-        <Field label="Nombre del propietario" icon={<ShieldCheck className="h-4 w-4" />}>
+        {form.guarantee === "Otro monto" && <Field label="Monto de la garantía" error={errors.guaranteeAmount}><input type="text" inputMode="decimal" value={form.guaranteeAmount} onChange={event => updateField("guaranteeAmount", event.target.value)} className={inputClassName} /></Field>}
+        </>}
+      </div>
+      </QuestionBlock>
+      {isAnticretico ? null : <QuestionBlock tone="blue" icon={<ListChecks className="h-5 w-5" />} title="Antes de visitar (opcional)">
+        <BeforeVisitFields value={form} onChange={(field, next) => updateField(field, next as PropertyForm[typeof field])} idPrefix="publication" inputClassName={inputClassName} />
+      </QuestionBlock>}
+      <QuestionBlock tone="orange" icon={<Phone className="h-5 w-5" />} title="¿Cómo te contactan?">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nombre del propietario" icon={<ShieldCheck className="h-4 w-4" />} error={errors.contactName}>
           <input value={form.ownerName} onChange={(event) => updateField("ownerName", event.target.value)} autoComplete="name" placeholder="Nombre completo" className={inputClassName} />
         </Field>
-        <Field label="WhatsApp" icon={<Phone className="h-4 w-4" />}>
+        <Field label="WhatsApp" error={errors.whatsapp}>
           <input value={form.phone} onChange={(event) => updateField("phone", event.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="Ej. 78504969" required aria-invalid={Boolean(errors.whatsapp)} aria-describedby="publication-phone-help" className={inputClassName} />
           <span id="publication-phone-help" className="text-xs text-neutral-600">8 dígitos que empiecen por 6 o 7. Puedes agregar +591.</span>
         </Field>
       </div>
+      </QuestionBlock>
       <CostSummary form={form} />
     </section>
   );
@@ -1189,7 +1339,7 @@ function ConfirmationStep({
   onEdit: (step: number) => void;
   acceptedTerms: boolean;
   onAcceptedTermsChange: (value: boolean) => void;
-  place: { access: OwnerAccess; onChange: (value: OwnerAccess) => void };
+  place: { access: OwnerAccess; onChange: (value: OwnerAccess) => void; showError: boolean };
   forOwner: boolean;
 }) {
   const symbol = form.currency === "BOB" ? "Bs" : "$us";
@@ -1221,7 +1371,7 @@ function ConfirmationStep({
           <SummaryRow label="Ubicación" value={[form.zone, form.address].filter(Boolean).join(" · ") || "Sin ubicación"} />
           <SummaryRow label="Departamento" value={departmentLabel(form.department)} />
           <SummaryRow label="Superficie" value={[form.area ? `${form.area} m²` : "Sin indicar", form.frontage ? `frente ${form.frontage} m` : ""].filter(Boolean).join(" · ")} />
-          <SummaryRow label="Baños y parqueo" value={`${form.bathrooms || "?"} baños · ${form.garage || 0} parqueos para clientes`} />
+          <SummaryRow label="Baños y parqueo" value={[form.bathrooms ? countLabel(Number(form.bathrooms), "baño", "baños") : "", countLabel(Number(form.garage) || 0, "parqueo para clientes", "parqueos para clientes")].filter(Boolean).join(" · ")} />
           <SummaryRow label="Rubro permitido" value={form.businessUse.trim() || "Cualquier rubro"} />
           <SummaryRow label="Tiene" value={form.businessFeatures.join(", ") || "Nada marcado"} />
           {form.description.trim() ? <SummaryRow label="Descripción" value={form.description.trim()} /> : null}
@@ -1229,10 +1379,10 @@ function ConfirmationStep({
       </ReviewSection> : <ReviewSection title="La vivienda" onEdit={() => onEdit(1)}>
         <dl className="review-summary">
           <SummaryRow label="Título" value={form.title || "Sin título"} />
-          <SummaryRow label="Tipo" value={form.type} />
+          <SummaryRow label="Tipo" value={form.typeConfirmed ? form.type : "Sin elegir"} />
           <SummaryRow label="Ubicación" value={[form.zone, form.address].filter(Boolean).join(" · ") || "Sin ubicación"} />
           <SummaryRow label="Departamento" value={departmentLabel(form.department)} />
-          <SummaryRow label="Ambientes" value={`${form.bedrooms || 0} dorm. · ${form.bathrooms || "?"} baños · ${form.garage || 0} parqueos`} />
+          <SummaryRow label="Ambientes" value={[countLabel(Number(form.bedrooms) || 0, "dormitorio", "dormitorios"), form.bathrooms ? countLabel(Number(form.bathrooms), "baño", "baños") : "", countLabel(Number(form.garage) || 0, "parqueo", "parqueos")].filter(Boolean).join(" · ")} />
           <SummaryRow label="Superficie" value={form.area ? `${form.area} m²` : "Sin indicar"} />
           <SummaryRow label="Mascotas" value={petsLabels[form.petsPolicy]} />
           <SummaryRow label="Comodidades" value={extras.join(", ") || "Ninguna marcada"} />
@@ -1257,7 +1407,7 @@ function ConfirmationStep({
         <CostSummary form={form} />
       </ReviewSection>
 
-      <PlaceField form={form} access={place.access} onChange={place.onChange} forOwner={forOwner} />
+      <PlaceField form={form} access={place.access} onChange={place.onChange} forOwner={forOwner} showError={place.showError} />
       {forOwner ? <OwnerAccessFields form={form} access={place.access} onChange={place.onChange} /> : null}
 
       <label className="mt-6 flex cursor-pointer items-start gap-3 border border-neutral-300 p-4">
@@ -1273,23 +1423,49 @@ function ConfirmationStep({
 }
 
 // Where the home is: marked by whoever publishes, so it goes live without an admin placing it.
-function PlaceField({ form, access, onChange, forOwner }: { form: PropertyForm; access: OwnerAccess; onChange: (value: OwnerAccess) => void; forOwner: boolean }) {
+// The zone's point from OpenStreetMap, only if it falls inside the department; otherwise its center.
+async function findZoneCenter(zone: string, departmentName: string, fallback: { lat: number; lng: number }) {
+  try {
+    const query = new URLSearchParams({ format: "json", limit: "1", countrycodes: "bo", q: `${zone.trim()}, ${departmentName}, Bolivia` });
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?${query}`, { signal: AbortSignal.timeout(4000), headers: { "Accept-Language": "es" } });
+    const [place] = response.ok ? await response.json() as Array<{ lat: string; lon: string }> : [];
+    const point = place ? { lat: Number(place.lat), lng: Number(place.lon) } : null;
+    return point && isValidCoordinates(point) && distanceKm(point, fallback) <= 60 ? point : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function PlaceField({ form, access, onChange, forOwner, showError }: { form: PropertyForm; access: OwnerAccess; onChange: (value: OwnerAccess) => void; forOwner: boolean; showError: boolean }) {
   const [picking, setPicking] = useState(false);
-  const center = (findDepartment(form.department) ?? defaultDepartment).center;
+  const [searching, setSearching] = useState(false);
+  const department = findDepartment(form.department) ?? defaultDepartment;
+  const [start, setStart] = useState(department.center);
+  // The map opens on the zone the owner typed (OpenStreetMap search), not the city's main square.
+  async function openMap() {
+    if (access.location || !form.zone.trim()) { setStart(access.location ?? department.center); setPicking(true); return; }
+    setSearching(true);
+    setStart(await findZoneCenter(form.zone, department.city, department.center));
+    setSearching(false);
+    setPicking(true);
+  }
   return (
-    <div className="review-section owner-access-place">
-      <div className="review-section-heading"><h3>Ubicación en el mapa</h3></div>
+    <div className="review-section owner-access-place publish-block publish-question tone-blue" data-invalid={showError && !access.location ? "true" : undefined}>
+      <div className="publish-question-heading">
+        <span className="publish-question-icon" aria-hidden="true"><MapPin className="h-5 w-5" /></span>
+        <div><h3>¿Dónde está en el mapa?</h3></div>
+      </div>
       <p className="text-sm leading-6 text-neutral-600">{forOwner ? "Marca dónde está la vivienda para que aparezca en el mapa." : `Marca dónde está ${form.type === "Local" ? "tu local" : "tu vivienda"} para que aparezca en el mapa. Puedes mover el punto unas cuadras si prefieres no mostrar la casa exacta.`}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => setPicking(true)} className="inline-flex h-11 cursor-pointer items-center gap-2 border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 hover:border-neutral-950">
-          <MapPin className="h-4 w-4" aria-hidden="true" />{access.location ? "Cambiar el punto" : "Marcar en el mapa"}
+        <button type="button" onClick={() => void openMap()} disabled={searching} className="inline-flex h-11 cursor-pointer items-center gap-2 border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 hover:border-neutral-950 disabled:cursor-wait">
+          {searching ? <LoaderCircle className="zu-spin h-4 w-4" aria-hidden="true" /> : <MapPin className="h-4 w-4" aria-hidden="true" />}{searching ? `Buscando ${form.zone.trim()}…` : access.location ? "Cambiar el punto" : "Marcar en el mapa"}
         </button>
         <span className={`text-sm font-medium ${access.location ? "text-[#176b4d]" : "text-neutral-600"}`}>{access.location ? "Punto marcado ✓" : "Falta marcar el punto"}</span>
       </div>
       {picking ? (
         <OwnerLocationDialog
           forNewHome
-          property={{ slug: "nueva", title: [form.title, form.zone].filter(Boolean).join(" · ") || "Vivienda nueva", coordinates: access.location ?? center, locationConfirmedAt: undefined }}
+          property={{ slug: "nueva", title: [form.title, form.zone].filter(Boolean).join(" · ") || "Vivienda nueva", coordinates: start, locationConfirmedAt: undefined }}
           onClose={() => setPicking(false)}
           onConfirm={async (point) => { onChange({ ...access, location: point }); setPicking(false); }}
         />
@@ -1363,6 +1539,10 @@ function OwnerReceipt({ receipt, aliado, isLocal, onAnother }: { receipt: OwnerR
   );
 }
 
+function countLabel(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 function photoCategoryLabel(category: PhotoCategory) {
   return photoCategories.find((item) => item.value === category)?.label ?? "Sin clasificar";
 }
@@ -1418,14 +1598,15 @@ function StepHeading({ title, copy }: { title: string; copy: string }) {
   );
 }
 
-function Field({ label, icon, children, className = "" }: { label: string; icon?: ReactNode; children: ReactNode; className?: string }) {
+function Field({ label, icon, children, className = "", error }: { label: string; icon?: ReactNode; children: ReactNode; className?: string; error?: string }) {
   return (
-    <label className={`grid min-w-0 content-start gap-1.5 ${className}`}>
+    <label className={`publish-field grid min-w-0 content-start gap-1.5 ${className}`} data-invalid={error ? "true" : undefined}>
       <span className="inline-flex min-h-5 items-center gap-1.5 text-sm font-semibold leading-5 text-neutral-800">
-        {icon ? <span className="text-neutral-400" aria-hidden="true">{icon}</span> : null}
+        {icon ? <span className="publish-field-icon" aria-hidden="true">{icon}</span> : null}
         {label}
       </span>
       {children}
+      {error ? <span className="publish-field-error">{error}</span> : null}
     </label>
   );
 }
@@ -1466,7 +1647,8 @@ function calculateQuality(form: PropertyForm, photos: UploadPhoto[]) {
     { complete: Boolean(form.zone.trim() && form.address.trim()), points: 8, missing: "Completar zona y referencia" },
     form.type === "Local"
       ? { complete: Number(form.bathrooms) > 0 && form.businessFeatures.length > 0, points: 8, missing: "Indicar baños y lo que tiene el local" }
-      : { complete: Number(form.bedrooms) > 0 && Number(form.bathrooms) > 0, points: 8, missing: "Indicar dormitorios y baños" },
+      : { complete: Number(form.bedrooms) > 0 || form.type === "Monoambiente", points: 5, missing: "Indicar los dormitorios" },
+    ...(form.type === "Local" ? [] : [{ complete: Number(form.bathrooms) > 0, points: 3, missing: "Indicar cuántos baños tiene" }]),
     { complete: Number(form.area) > 0, points: 5, missing: "Agregar superficie" },
     { complete: form.description.trim().length >= 60, points: 7, missing: "Describir distribución y servicios" },
     { complete: (parseCurrencyAmount(form.price) ?? 0) > 0, points: 10, missing: form.operation === "Anticrético" ? "Indicar el monto del anticrético" : "Indicar precio mensual" },
