@@ -1488,7 +1488,7 @@ function PropertyEditModal({
     event.preventDefault();
     if (isSaving) return;
     const price = parseCurrencyAmount(priceInput);
-    if (price === null || price <= 0 || price > 100_000_000) { setSaveError("Indica un precio válido. Puedes escribir 3400 o 3.400; para centavos, 3.400,50."); return; }
+    if (price === null || price < 0 || (price === 0 && draft.operation !== "Anticrético") || price > 100_000_000) { setSaveError("Indica un precio válido. Puedes escribir 3400 o 3.400; para centavos, 3.400,50."); return; }
     const rate = draft.currency === "USD" ? parsePropertyExchangeRate(exchangeRate) : null;
     if (draft.currency === "USD" && rate === null) { setSaveError("Indica un tipo de cambio válido para este alquiler."); return; }
     const beforeVisitProblem = reviewedConditions ? Object.values(parseBeforeVisitInput(beforeVisit).errors)[0] : undefined;

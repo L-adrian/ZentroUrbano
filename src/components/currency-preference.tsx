@@ -33,7 +33,7 @@ const displayCurrencyOptions: Array<{ value: DisplayCurrency; label: string; hel
 
 export function PriceDisplay({ property, className, showPeriod = true, showExchangeRate = true }: PriceDisplayProps) {
   const displayCurrency = useCurrencyPreference();
-  const exchangeRateNote = showExchangeRate ? getPropertyExchangeRateNote(property, displayCurrency) : null;
+  const exchangeRateNote = showExchangeRate && property.price > 0 ? getPropertyExchangeRateNote(property, displayCurrency) : null;
 
   return (
     <span className={className}>

@@ -55,10 +55,11 @@ export async function PATCH(
     );
   }
 
+  // 0 is "Monto a consultar", allowed only for an anticrético.
   const price=parseCurrencyAmount(payload.price);
   const counts=["bedrooms","bathrooms","garage","area"].map(key=>Number(payload[key]));
   const coordinates=payload.coordinates as {lat?:unknown;lng?:unknown}|undefined;
-  if (!text(payload.title).trim() || text(payload.title).length>220 || price===null || price<=0 || price>100_000_000 ||
+  if (!text(payload.title).trim() || text(payload.title).length>220 || price===null || price<0 || (price===0 && payload.operation !== "Anticrético") || price>100_000_000 ||
     counts.some(value=>!Number.isInteger(value) || value<0 || value>1_000_000) ||
     typeof coordinates?.lat !== "number" || typeof coordinates.lng !== "number" || !Number.isFinite(coordinates.lat) || !Number.isFinite(coordinates.lng) ||
     // Inside Bolivia, the same box as "Verificar ubicación".

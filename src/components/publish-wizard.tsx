@@ -67,6 +67,8 @@ type PropertyForm = {
   // "Anticrético": a lump sum the owner returns at the end of the term (homes only, not locales).
   operation: "Alquiler" | "Anticrético";
   anticreticoMonths: string;
+  // Anticrético only: show "Monto a consultar" instead of the amount.
+  priceOnRequest: boolean;
   ownerName: string;
   phone: string;
   title: string;
@@ -118,6 +120,7 @@ type UploadPhoto = {
 const initialForm: PropertyForm = {
   operation: "Alquiler",
   anticreticoMonths: "",
+  priceOnRequest: false,
   ownerName: "",
   phone: "",
   title: "",
@@ -582,7 +585,7 @@ export function PublishWizard({ account, prefill, department = defaultDepartment
         ownerConfirmed: acceptedTerms,
         contactName: form.ownerName,
         whatsapp: form.phone,
-        price: parseCurrencyAmount(form.price),
+        price: form.operation === "Anticrético" && form.priceOnRequest ? 0 : parseCurrencyAmount(form.price),
         currency: form.currency,
         exchangeRate: form.currency === "USD" ? parsePropertyExchangeRate(form.exchangeRate) : null,
         sourcePlatform: "owner_wizard",
@@ -1250,6 +1253,7 @@ function PriceStep({
   errors: PublicationFieldErrors;
 }) {
   const isAnticretico = form.operation === "Anticrético";
+  const hidePrice = isAnticretico && form.priceOnRequest;
   const termChoice = anticreticoTermChoices.map(String).includes(form.anticreticoMonths) ? form.anticreticoMonths : form.anticreticoMonths ? "otro" : "";
   const [customTerm, setCustomTerm] = useState(termChoice === "otro");
   return (
@@ -1258,8 +1262,12 @@ function PriceStep({
       <QuestionBlock tone="green" icon={<CircleDollarSign className="h-5 w-5" />} title={isAnticretico ? "¿Cuánto pides de anticrético?" : "¿Cuánto cobras?"}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={isAnticretico ? "Monto del anticrético" : "Alquiler por mes"} error={errors.price}>
-          <input value={form.price} onChange={(event) => updateField("price", event.target.value)} type="text" inputMode="decimal" placeholder={isAnticretico ? "Ej. 140.000" : "Ej. 3.400"} aria-describedby="publication-price-help" aria-invalid={Boolean(errors.price)} className={inputClassName} />
-          <span id="publication-price-help" className="text-xs text-neutral-600">{isAnticretico ? "Puedes escribir 140000 o 140.000." : "Puedes escribir 3400 o 3.400. Para centavos: 3.400,50."}</span>
+          <input value={hidePrice ? "" : form.price} onChange={(event) => updateField("price", event.target.value)} disabled={hidePrice} type="text" inputMode="decimal" placeholder={hidePrice ? "Monto a consultar" : isAnticretico ? "Ej. 140.000" : "Ej. 3.400"} aria-describedby="publication-price-help" aria-invalid={Boolean(errors.price)} className={inputClassName} />
+          <span id="publication-price-help" className="text-xs text-neutral-600">{hidePrice ? "El anuncio dirá \"Monto a consultar\"." : isAnticretico ? "Puedes escribir 140000 o 140.000." : "Puedes escribir 3400 o 3.400. Para centavos: 3.400,50."}</span>
+          {isAnticretico ? <label className="mt-1 flex items-center gap-2 text-sm text-neutral-800">
+            <input type="checkbox" checked={form.priceOnRequest} onChange={(event) => updateField("priceOnRequest", event.target.checked)} className="h-4 w-4 accent-[#176b4d]" />
+            Prefiero no mostrar el monto; lo digo cuando me contacten
+          </label> : null}
         </Field>
         <Field label="Moneda">
           <select value={form.currency} onChange={(event) => updateField("currency", event.target.value as PropertyForm["currency"])} className={inputClassName}>
@@ -1394,7 +1402,7 @@ function ConfirmationStep({
         <dl className="review-summary">
           <SummaryRow label="Contrato" value={form.operation === "Anticrético" ? "Anticrético directo con el propietario" : "Alquiler directo con el propietario"} />
           {form.operation === "Anticrético" ? <>
-            <SummaryRow label="Monto" value={form.price ? `${symbol} ${form.price}` : "Sin monto"} />
+            <SummaryRow label="Monto" value={form.priceOnRequest ? "Monto a consultar" : form.price ? `${symbol} ${form.price}` : "Sin monto"} />
             <SummaryRow label="Plazo" value={anticreticoTermLabel(Number(form.anticreticoMonths) || null)} />
           </> : <SummaryRow label="Alquiler" value={form.price ? `${symbol} ${form.price}/mes` : "Sin precio"} />}
           {form.currency === "USD" && <SummaryRow label="Tipo de cambio" value={`1 USD = ${form.exchangeRate} Bs`} />}
@@ -1651,7 +1659,7 @@ function calculateQuality(form: PropertyForm, photos: UploadPhoto[]) {
     ...(form.type === "Local" ? [] : [{ complete: Number(form.bathrooms) > 0, points: 3, missing: "Indicar cuántos baños tiene" }]),
     { complete: Number(form.area) > 0, points: 5, missing: "Agregar superficie" },
     { complete: form.description.trim().length >= 60, points: 7, missing: "Describir distribución y servicios" },
-    { complete: (parseCurrencyAmount(form.price) ?? 0) > 0, points: 10, missing: form.operation === "Anticrético" ? "Indicar el monto del anticrético" : "Indicar precio mensual" },
+    { complete: (form.operation === "Anticrético" && form.priceOnRequest) || (parseCurrencyAmount(form.price) ?? 0) > 0, points: 10, missing: form.operation === "Anticrético" ? "Indicar el monto del anticrético" : "Indicar precio mensual" },
     form.operation === "Anticrético"
       ? { complete: Number(form.anticreticoMonths) >= 6, points: 5, missing: "Indicar el plazo del anticrético" }
       : { complete: Boolean(form.guarantee), points: 5, missing: "Indicar garantía" },
@@ -1710,7 +1718,7 @@ function buildSubmissionText(form: PropertyForm, photos: UploadPhoto[]) {
     `Ascensor: ${form.elevator ? "Sí" : "No"}`,
     `Operación: ${form.operation}`,
     ...(form.operation === "Anticrético" ? [`Plazo del anticrético: ${anticreticoTermLabel(Number(form.anticreticoMonths) || null)}`] : []),
-    `Precio: ${form.currency} ${form.price}`,
+    form.operation === "Anticrético" && form.priceOnRequest ? "Precio: monto a consultar" : `Precio: ${form.currency} ${form.price}`,
     ...(form.currency === "USD" ? [`Tipo de cambio del propietario: 1 USD = ${form.exchangeRate} Bs`] : []),
     `Expensas: ${form.expensesMode === "separate" ? `${form.currency} ${form.commonExpenses} por mes` : expensesLabels[form.expensesMode]}`,
     ...(form.operation === "Anticrético" ? [] : [`Garantía: ${form.guarantee === "Otro monto" ? `${form.currency} ${form.guaranteeAmount}` : form.guarantee}`]),
@@ -1729,11 +1737,11 @@ function createUploadId(file: File) {
 
 function CostSummary({ form }: { form: PropertyForm }) {
   if (form.operation === "Anticrético") {
-    const amountValue = parseCurrencyAmount(form.price);
+    const amountValue = form.priceOnRequest ? null : parseCurrencyAmount(form.price);
     const expenses = form.expensesMode === "separate" ? parseCurrencyAmount(form.commonExpenses) : 0;
     const symbol = form.currency === "BOB" ? "Bs" : "$us";
     const format = (value: number | null) => value === null || value === undefined ? "Por definir" : `${symbol} ${value.toLocaleString("es-BO")}`;
-    return <div className="monthly-summary" aria-live="polite"><div><span>Entrega única, se devuelve al final ({anticreticoTermLabel(Number(form.anticreticoMonths) || null).toLocaleLowerCase("es")})</span><strong>{format(amountValue)}</strong></div><div><span>Cada mes paga</span><strong>{form.expensesMode === "separate" ? `${format(expenses)} de expensas` : form.expensesMode ? "Solo sus servicios" : "Por definir"}</strong></div><div><span>Comisión de intermediación</span><strong>Sin comisión</strong></div></div>;
+    return <div className="monthly-summary" aria-live="polite"><div><span>Entrega única, se devuelve al final ({anticreticoTermLabel(Number(form.anticreticoMonths) || null).toLocaleLowerCase("es")})</span><strong>{form.priceOnRequest ? "Monto a consultar" : format(amountValue)}</strong></div><div><span>Cada mes paga</span><strong>{form.expensesMode === "separate" ? `${format(expenses)} de expensas` : form.expensesMode ? "Solo sus servicios" : "Por definir"}</strong></div><div><span>Comisión de intermediación</span><strong>Sin comisión</strong></div></div>;
   }
   const costs = getPublicationCosts({ ...form, commonExpenses: form.expensesMode === "separate" ? form.commonExpenses : "0" });
   const months = advanceRentMonths(form.advanceMonths);

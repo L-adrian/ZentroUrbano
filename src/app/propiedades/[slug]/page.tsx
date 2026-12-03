@@ -542,7 +542,7 @@ function AnticreticoCostsBlock({ property }: { property: Property }) {
         <div><dt>Monto que entregas</dt><dd>{price(property.price)}</dd></div>
         <div><dt>Plazo</dt><dd>{summary?.term ?? "Plazo a consultar"}</dd></div>
         <div><dt>Expensas al mes</dt><dd>{expenses}</dd></div>
-        <div className="total"><dt>Al terminar</dt><dd>Te devuelven {price(property.price)}</dd></div>
+        <div className="total"><dt>Al terminar</dt><dd>{property.price > 0 ? <>Te devuelven {price(property.price)}</> : "Te devuelven el mismo monto"}</dd></div>
       </dl>
       <p className="entry-cost-note anticretico-legal-note">
         Antes de entregar dinero: pide el folio real y verifica en Derechos Reales que la vivienda está a nombre del dueño y sin hipoteca, firma el contrato ante notario y regístralo. Zentro Urbano no recibe ni maneja dinero. <Link href="/guias/anticretico" className="font-medium underline">Cómo hacer un anticrético seguro</Link>
