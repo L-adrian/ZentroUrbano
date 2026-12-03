@@ -7,7 +7,7 @@ export const metadata = buildSeoMetadata({ title: "Centro de ayuda", description
 const topics = [
   { icon: ClipboardCheck, title: "Qué necesito para publicar", text: "Lista de fotos, datos y condiciones para preparar tu alquiler.", href: "/requisitos" },
   { icon: UserRound, title: "Mi cuenta", text: "Registro, inicio de sesión y acceso para propietarios.", href: "/cliente" },
-  { icon: HousePlus, title: "Publicar una vivienda", text: "Inicia sesión y envía fotos, precio y condiciones para revisión.", href: "/publicar" },
+  { icon: HousePlus, title: "Publicar una vivienda", text: "Inicia sesión, sube fotos, precio y condiciones, y se publica al momento.", href: "/publicar" },
   { icon: MapPin, title: "Buscar y coordinar una visita", text: "Encuentra un alquiler y contacta directamente con su propietario.", href: "/propiedades" },
   { icon: ShieldCheck, title: "Seguridad y reportes", text: "Precauciones para las visitas y cómo reportar una ficha.", href: "/seguridad" },
   { icon: CircleHelp, title: "Preguntas frecuentes", text: "Respuestas sobre el funcionamiento de Zentro Urbano.", href: "/preguntas-frecuentes" },
