@@ -440,3 +440,14 @@ test("admin zone check: the filter place and a zone that disagrees with the map 
   assert.equal(zoneConflict("Zona Sur", south), null);
   assert.equal(zoneConflict("Un barrio nuevo", south), null);
 });
+
+test("a featured anticrético in the rentals catalog shows first but leaves when a price filter is on", () => {
+  const homes = [
+    rental("alquiler", { price: 2500 }),
+    rental("anticretico", { price: 0, operation: "Anticrético", listingPlan: "featured" }),
+  ];
+  assert.deepEqual(slugs(searchRentals(homes, filters(), "BOB")), ["anticretico", "alquiler"]);
+  assert.deepEqual(slugs(searchRentals(homes, filters({ maxPrice: "3000" }), "BOB")), ["alquiler"]);
+  // In the anticrético section alone, the amount filter still applies to them.
+  assert.equal(searchRentals([homes[1]], filters({ maxPrice: "3000" }), "BOB").length, 1);
+});

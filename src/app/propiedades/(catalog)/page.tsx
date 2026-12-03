@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DepartmentEmpty } from "@/components/department-empty";
 import { DirectRentalExplorer } from "@/components/direct-rental-explorer";
 import { getPublishedPropertiesData } from "@/lib/property-data";
-import { getDirectRentals, withoutOwnerContact } from "@/lib/rentals";
+import { getDirectAnticreticos, getDirectRentals, withoutOwnerContact } from "@/lib/rentals";
 import { inSelectedDepartment } from "@/lib/region-server";
 import { buildSeoMetadata } from "@/lib/seo";
 
@@ -27,7 +27,11 @@ export default async function PropertiesPage({ searchParams }: { searchParams: P
   const typeParam = (await searchParams).type;
   const isBusiness = [typeParam].flat().includes("Local");
   const publishedProperties = await getPublishedPropertiesData();
-  const { department, properties: directRentals } = await inSelectedDepartment(getDirectRentals(publishedProperties));
+  const { department, properties: directRentals } = await inSelectedDepartment([
+    ...getDirectRentals(publishedProperties),
+    // Featured anticréticos also show here, first and with an "Anticrético" label; the rest stay in /anticretico.
+    ...getDirectAnticreticos(publishedProperties).filter((property) => property.listingPlan === "featured"),
+  ]);
 
   return (
     <main id="contenido" className="min-h-screen bg-white text-neutral-950">

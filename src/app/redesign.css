@@ -668,6 +668,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .rental-card-badges:empty { display: none; }
 .rental-badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; line-height: 1.2; }
 .rental-badge.is-new { background: var(--brand); color: #fff; }
+.rental-badge.is-anticretico { background: #5b2a86; color: #fff; letter-spacing: .02em; box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
 .rental-card-notes { display: grid; gap: 2px; margin: 2px 0 4px; padding: 0; list-style: none; color: var(--brand); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .rental-entry-label.is-pending > * { color: var(--muted); font-weight: 500; }
 /* Phones: each card is its own box, so photos and prices do not run together. */
